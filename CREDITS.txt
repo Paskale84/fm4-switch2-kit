@@ -52,6 +52,8 @@ The work those ports are based on (from their own credits)
   hedge-dev             XenosRecomp
   SwitchWakerHD         uam patches
   fincs and devkitPro   deko3d, uam and devkitA64
+  NaGaa95, danfromtico  Mesa for Switch 2, with the uam2rt shader compiler
+  ouncebrew             drako3d and libounce (Switch 2)
   switchbrew            libnx
 
 Help with this port

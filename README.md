@@ -29,7 +29,7 @@ yet**: if a step fails, please report its log.
 
 ```bash
 sudo apt install git cmake ninja-build clang gcc g++ make python3-venv python3-pip libx11-xcb-dev libwayland-dev \
-  pkg-config zip libasound2-dev libpulse-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev \
+  pkg-config zip unzip libasound2-dev libpulse-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev \
   libxkbcommon-dev libegl-dev libgl-dev libdbus-1-dev libudev-dev
 ```
 
@@ -50,10 +50,18 @@ If the SDK's configure step asks for another `-dev` package, install it and run 
 | Library | Where it goes | Source |
 | --- | --- | --- |
 | drako3d | `work/drako3d` (`include/`, `lib/libdrako3d.a`) | https://github.com/ouncebrew/drako3d, commit `1b8b4bb` |
-| uam2rt | `work/uam2rt` (`include/uam2rt.h`, `lib/libuam2rt.a`) | the Switch 2 Mesa SDK (`mesa-26.3.1-switch2-horizon-sdk`) |
+| uam2rt | `work/uam2rt` (`include/uam2rt.h`, `lib/libuam2rt.a`) | `mesa-26.3.1-switch2-horizon-sdk.zip` from https://github.com/NaGaa95/nagaa95.github.io/releases/tag/mesa-sdk-26.3.1 |
 
-The uam2rt must be the one whose header declares `uam2rtCompileGlsl`. The one built from ouncebrew/uam2 has the same file
-names but does not work here. The fh1-nx2 authors know of no public download of the right one: it is the hardest part to find.
+Take the **switch2** zip, not the `switch-unified` one (Switch 1). Copy what is inside its
+`opt/devkitpro/portlibs/switch2` folder to `work/uam2rt`:
+
+```bash
+unzip -q mesa-26.3.1-switch2-horizon-sdk.zip -d /tmp/mesa-sw2
+mkdir -p work/uam2rt && cp -r /tmp/mesa-sw2/opt/devkitpro/portlibs/switch2/. work/uam2rt/
+```
+
+The header must declare `uam2rtCompileGlsl` (`./build.sh check` looks for it). The library built from ouncebrew/uam2 has the
+same file names but does not work here.
 
 ### 3. The game
 
