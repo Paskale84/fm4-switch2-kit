@@ -9,12 +9,10 @@ of the game. Kit by paskale, written with the help of Claude (AI assistant by An
 **Nothing of the game is in this kit, and nothing you build with it may be shared.** `fm4nx.nro` contains the game's
 translated code, `deko3d_glsl.bin` and `fh1_shaders.nfsspv` contain its shaders. Share the kit, not the result.
 
-Italiano: vedi [LEGGIMI.md](LEGGIMI.md).
-
 ## State
 
-The game boots, with picture, sound, controls, career and the Disc 2 cars. Races in the dock ran mostly at 36-45 fps in
-version 40 and are smoother in this one (41, not measured yet); less in handheld mode. Menus run at about 60. The intro videos are skipped (see "Options").
+The game boots, with picture, sound, controls, career and the Disc 2 cars. Measured in version 41, handheld, in one race on the
+Alps track with about ten cars: about 38 fps at the crowded start, then mostly 50-60 (the limit is 60). Menus run at about 60. The intro videos are skipped (see "Options").
 
 This kit is a cleaned-up copy of the scripts used on one PC. **The whole chain has not been run from zero on a second PC
 yet**: if a step fails, please report its log.
@@ -131,8 +129,9 @@ Empty text files next to `fm4nx.nro`:
 | File | Effect |
 | --- | --- |
 | `fsr.txt` | variable 3D resolution (75-100 %) upscaled with FSR 1 |
-| `con-video.txt` | shows the intro screens and videos again |
-| `senza-ombra.txt` | hides the shadow under the car |
+| `intro-videos.txt` | shows the intro screens and videos again |
+| `no-shadow.txt` | hides the shadow under the car |
+| `safe-mode.txt` | turns off the renderer's shortcuts (slower, only to look into graphics problems) |
 
 `my-icon.jpg` or `my-icon.png` next to `build.sh` becomes the program's icon.
 
