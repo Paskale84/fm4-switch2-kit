@@ -1,0 +1,57 @@
+FORZA MOTORSPORT 4 FOR NINTENDO SWITCH 2
+Unofficial fan-made port by paskale. You need your own copy of the game.
+Forza Motorsport 4 was made by Turn 10 Studios and Microsoft.
+
+GAME VERSION USED
+  Game         Forza Motorsport 4, Xbox 360, retail
+  Title ID     4D530910
+  Disc 1       1.0 USA, media ID 26FF1101
+  default.xex  SHA-256
+               3618E85AF83E972DDCC1B0D0DD808E78E29AB4AB3890A15B31C210A6A3E93E09
+  Disc 2       optional, the install disc with more cars (four content packages:
+               4d53091000000001 to 4d53091000000004)
+
+  This port was made and tested with the 1.0 USA disc only.
+  The 1.0 PAL (61D62D9F) and 1.0 Asia (633772A0) discs run the same code, but
+  they have not been tested here.
+  The Rev 1 discs (42C67824 Europe, 33E7B39F USA) run different code: do NOT use them.
+  Do not apply title updates.
+
+LICENSE
+  Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU GPL v3
+  This is a MODIFIED version, changed to run Forza Motorsport 4. It is not an
+  official FH1-nx release and it is not endorsed by the FH1-nx authors.
+  FH1-nx: Copyright (C) 2026 KazekiKitten and the FH1-nx contributors.
+  Distributed WITHOUT ANY WARRANTY. Not affiliated with Microsoft or Nintendo.
+  The program and the game's data must not be shared: build from your own copy.
+
+THANKS TO
+
+The ports this one is built on
+  i2kiselev    Forza Motorsport 4 on PC (fm4-static-recomp)
+               https://github.com/i2kiselev/fm4-static-recomp
+  HDErick      Forza Horizon on Switch 2 (fh1-nx2), whose renderer is used here
+               https://github.com/HDErick/fh1-nx2
+  KazekiKitten Forza Horizon on Switch (FH1-nx), the original of fh1-nx2
+               https://github.com/KazekiKitten/fh1-nx
+  arcanite24   Pinyon Shift (Forza Horizon on PC) and the ShiftGlue SDK
+               https://github.com/arcanite24/pinyon-shift
+  Tom Clay     ReXGlue SDK
+               https://github.com/rexglue/rexglue-sdk
+
+The work those ports are based on (from their own credits)
+  Xenia                 Xbox 360 emulator, the base of ReXGlue - https://xenia.jp
+  FH1-ReImagined        ForzaHorizon1-ReImagined
+  GabrielCRadu          fm4-recomp, an earlier FM4 recompilation
+  depende3000           nfsmw-nx deko3d renderer
+  StevensND             nfsmw-nx, the first ReXGlue Switch port
+  nebadasSwifty         masseffect-nx
+  ChanseyIsTheBest      sa2-nx and renut_nx_ultimate_base
+  banjo-nx              deko3d back end and shader chain
+  masterspike52         reNut and its XenosRecomp fork
+  hedge-dev             XenosRecomp
+  SwitchWakerHD         uam patches
+  fincs and devkitPro   deko3d, uam and devkitA64
+  switchbrew            libnx
+
+Thank you all!

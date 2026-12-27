@@ -1,0 +1,135 @@
+# Forza Motorsport 4 for Nintendo Switch 2 (build kit)
+
+Scripts and patches that build an unofficial Switch 2 version of **Forza Motorsport 4** (Xbox 360) from **your own copy**
+of the game. Kit by paskale; see [CREDITS.txt](CREDITS.txt) for the projects it is made of.
+
+> Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU GPL v3.
+> This is a **modified** version. It is not an official FH1-nx release.
+
+**Nothing of the game is in this kit, and nothing you build with it may be shared.** `fm4nx.nro` contains the game's
+translated code, `deko3d_glsl.bin` and `fh1_shaders.nfsspv` contain its shaders. Share the kit, not the result.
+
+Italiano: vedi [LEGGIMI.md](LEGGIMI.md).
+
+## State
+
+The game boots, with picture, sound, controls, career and the Disc 2 cars. Races in the dock run mostly at 36-45 fps,
+less in handheld mode; menus at about 60. The intro videos are skipped (see "Options").
+
+This kit is a cleaned-up copy of the scripts used on one PC. **The whole chain has not been run from zero on a second PC
+yet**: if a step fails, please report its log.
+
+## What you need
+
+- A Switch 2 that can run homebrew.
+- Windows 11 with WSL (Ubuntu), or Linux; about 40 GB free and 16 GB of memory.
+- Forza Motorsport 4, Disc 1 (and Disc 2, optional), extracted from your own discs.
+
+### 1. Tools
+
+```bash
+sudo apt install git cmake ninja-build clang gcc g++ make python3-venv python3-pip libx11-xcb-dev libwayland-dev \
+  pkg-config zip libasound2-dev libpulse-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev \
+  libxkbcommon-dev libegl-dev libgl-dev libdbus-1-dev libudev-dev
+```
+
+Versions used on the PC where it was made: Ubuntu 26.04.1, clang 21.1.8, CMake 4.2.3, Python 3.14.4. Others are untested.
+
+- **devkitPro** in `/opt/devkitpro`, with `sudo dkp-pacman -S switch-dev switch-zlib switch-libzstd`
+- **libounce** (Switch 2 support), in `/opt/devkitpro/libounce`: https://github.com/ouncebrew/libounce
+- Python modules, in the work folder:
+
+```bash
+python3 -m venv work/venv && work/venv/bin/pip install xxhash pillow
+```
+
+If the SDK's configure step asks for another `-dev` package, install it and run the step again.
+
+### 2. GPU libraries
+
+| Library | Where it goes | Source |
+| --- | --- | --- |
+| drako3d | `work/drako3d` (`include/`, `lib/libdrako3d.a`) | https://github.com/ouncebrew/drako3d, commit `1b8b4bb` |
+| uam2rt | `work/uam2rt` (`include/uam2rt.h`, `lib/libuam2rt.a`) | the Switch 2 Mesa SDK (`mesa-26.3.1-switch2-horizon-sdk`) |
+
+The uam2rt must be the one whose header declares `uam2rtCompileGlsl`. The one built from ouncebrew/uam2 has the same file
+names but does not work here. The fh1-nx2 authors know of no public download of the right one: it is the hardest part to find.
+
+### 3. The game
+
+| | |
+| --- | --- |
+| Title ID | `4D530910` |
+| Disc 1 | 1.0 USA, media ID `26FF1101` |
+| SHA-256 of `default.xex` | `3618E85AF83E972DDCC1B0D0DD808E78E29AB4AB3890A15B31C210A6A3E93E09` |
+
+The 1.0 PAL (`61D62D9F`) and 1.0 Asia (`633772A0`) discs run the same code but are untested here. The Rev 1 discs
+(`42C67824`, `33E7B39F`) do **not** work. Do not apply title updates.
+
+## Build
+
+```bash
+cp config.example.sh config.sh     # then set FM4_GAME to your extracted Disc 1
+chmod +x build.sh
+./build.sh check                   # tools, libraries and game version
+./build.sh all
+```
+
+`all` runs these steps, which can also be run one at a time:
+
+| Step | What it does |
+| --- | --- |
+| `sdk` | downloads fh1-nx2 and the ShiftGlue SDK, applies the patch, builds the code generator |
+| `translate` | translates the game's code to C++ |
+| `shaders` | converts the game's shaders |
+| `nro` | patches the renderer, compiles `fm4nx.nro` |
+| `package` | gathers the SD card folder in `out/sdmc` |
+
+If the compiler runs out of memory, set `FM4_JOBS=2` in `config.sh`.
+
+## Install
+
+Copy the content of `out/sdmc` to the SD card, then the files of your Disc 1 into `game_root`:
+
+```
+switch/fm4-nx/
+  fm4nx.nro
+  deko3d_glsl.bin
+  fh1_shaders.nfsspv
+  game_root/        default.xex, media/, ...
+```
+
+### After the first run
+
+The game creates a few shaders of its own (texts and gauges), which can only be collected on the console. Texts may be
+missing until this is done:
+
+1. Start the game once, reach the menu, close it.
+2. Copy the `captures` folder from the SD card (inside `switch/fm4-nx`) next to `build.sh`.
+3. Run `./build.sh shaders-extra` and copy the two new shader files to the SD card.
+
+### Disc 2 (optional, more cars)
+
+```bash
+./build.sh disc2 /path/to/disc2.iso
+```
+
+Copy the content of `out/disc2-for-SD` into `switch/fm4-nx/fm4nx/` on the SD card.
+
+## Options
+
+Empty text files next to `fm4nx.nro`:
+
+| File | Effect |
+| --- | --- |
+| `fsr.txt` | variable 3D resolution (75-100 %) upscaled with FSR 1 |
+| `con-video.txt` | shows the intro screens and videos again |
+| `senza-ombra.txt` | hides the shadow under the car |
+
+`my-icon.jpg` or `my-icon.png` next to `build.sh` becomes the program's icon.
+
+## Licenses
+
+The renderer parts come from FH1-nx and fh1-nx2: GNU GPL v3 ([LICENSE](LICENSE)) with the additional terms in
+[NOTICE-FH1-nx.md](NOTICE-FH1-nx.md). The SDK patch keeps the SDK's license ([LICENSE-SDK](LICENSE-SDK)); vendored code in
+it keeps its own. No warranty. Not affiliated with Microsoft, Turn 10 Studios or Nintendo.

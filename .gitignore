@@ -1,0 +1,11 @@
+config.sh
+work/
+out/
+game/
+captures*
+my-icon.*
+*.nro
+*.xex
+*.iso
+*.bin
+*.nfsspv
