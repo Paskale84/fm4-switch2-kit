@@ -54,4 +54,9 @@ The work those ports are based on (from their own credits)
   fincs and devkitPro   deko3d, uam and devkitA64
   switchbrew            libnx
 
+Help with this port
+  Claude       AI assistant by Anthropic: helped paskale write the scripts and
+               patches and find the bugs. Testing on the console: paskale.
+               https://claude.ai
+
 Thank you all!

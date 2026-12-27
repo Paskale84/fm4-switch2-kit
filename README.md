@@ -1,7 +1,7 @@
 # Forza Motorsport 4 for Nintendo Switch 2 (build kit)
 
 Scripts and patches that build an unofficial Switch 2 version of **Forza Motorsport 4** (Xbox 360) from **your own copy**
-of the game. Kit by paskale; see [CREDITS.txt](CREDITS.txt) for the projects it is made of.
+of the game. Kit by paskale, written with the help of Claude (AI assistant by Anthropic); see [CREDITS.txt](CREDITS.txt) for the projects it is made of.
 
 > Based on FH1-nx (https://github.com/KazekiKitten/fh1-nx), licensed under the GNU GPL v3.
 > This is a **modified** version. It is not an official FH1-nx release.
