@@ -13,8 +13,8 @@ Italiano: vedi [LEGGIMI.md](LEGGIMI.md).
 
 ## State
 
-The game boots, with picture, sound, controls, career and the Disc 2 cars. Races in the dock run mostly at 36-45 fps,
-less in handheld mode; menus at about 60. The intro videos are skipped (see "Options").
+The game boots, with picture, sound, controls, career and the Disc 2 cars. Races in the dock ran mostly at 36-45 fps in
+version 40 and are smoother in this one (41, not measured yet); less in handheld mode. Menus run at about 60. The intro videos are skipped (see "Options").
 
 This kit is a cleaned-up copy of the scripts used on one PC. **The whole chain has not been run from zero on a second PC
 yet**: if a step fails, please report its log.
@@ -22,7 +22,7 @@ yet**: if a step fails, please report its log.
 ## What you need
 
 - A Switch 2 that can run homebrew.
-- Windows 11 with WSL (Ubuntu), or Linux; about 40 GB free and 16 GB of memory.
+- Windows 11 with WSL (Ubuntu), or Linux; about 50 GB free and 16 GB of memory.
 - Forza Motorsport 4, Disc 1 (and Disc 2, optional), extracted from your own discs.
 
 ### 1. Tools
@@ -82,7 +82,7 @@ chmod +x build.sh
 | `sdk` | downloads fh1-nx2 and the ShiftGlue SDK, applies the patch, builds the code generator |
 | `translate` | translates the game's code to C++ |
 | `shaders` | converts the game's shaders |
-| `nro` | patches the renderer, compiles `fm4nx.nro` |
+| `nro` | translates the code a second time with more optimizations, patches the renderer, compiles `fm4nx.nro` |
 | `package` | gathers the SD card folder in `out/sdmc` |
 
 If the compiler runs out of memory, set `FM4_JOBS=2` in `config.sh`.
