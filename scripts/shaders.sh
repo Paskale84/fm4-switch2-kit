@@ -13,8 +13,8 @@ mkdir -p "$lavoro"
 : > "$log"
 errore() {
   echo "ERROR: $1"
-  { echo "$1"; tail -80 "$log"; } > "$scarico/shader3-fm4.txt" || true
-  echo "Details: $scarico/shader3-fm4.txt"
+  { echo "$1"; tail -80 "$log"; } > "$scarico/shaders.txt" || true
+  echo "Details: $scarico/shaders.txt"
   exit 1
 }
 trap 'errore "stopped at line $LINENO"' ERR
@@ -34,7 +34,7 @@ cc="${cxx/clang++/clang}"
 repo="$fh1src"
 [ -d "$xr" ] || cp -r "$repo/thirdparty/reblue-XenosRecomp" "$xr"
 
-# 2. Il compilatore di Microsoft (DXC), versione indicata dal progetto FH1.
+# Microsoft's compiler (DXC), the version the FH1 project names.
 lib="$(find "$base/dxc" -name libdxcompiler.so -print -quit)"
 if [ -z "$lib" ]; then
   echo "Downloading DXC..."
@@ -45,7 +45,7 @@ api = 'https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/tag
 with urllib.request.urlopen(api, timeout=60) as r:
     assets = json.load(r)['assets']
 scelti = [a for a in assets if 'linux' in a['name'].lower() and a['name'].endswith('.tar.gz')]
-assert scelti, 'nessun pacchetto Linux: ' + str([a['name'] for a in assets])
+assert scelti, 'no Linux package: ' + str([a['name'] for a in assets])
 file = dest / scelti[0]['name']
 urllib.request.urlretrieve(scelti[0]['browser_download_url'], file)
 with tarfile.open(file) as t:
@@ -58,7 +58,7 @@ fi
 mkdir -p "$xr/thirdparty/dxc-bin/lib/x64"
 cp "$(dirname "$lib")"/*.so "$xr/thirdparty/dxc-bin/lib/x64/"
 
-# 3. Compila il traduttore.
+# Builds the translator.
 echo "Building XenosRecomp (a few minutes)..."
 extra=()
 [ -f /usr/include/tbb/tbb.h ] && extra=(-DCMAKE_EXE_LINKER_FLAGS=-ltbb)
@@ -143,7 +143,7 @@ def contenitori(d):
             i = d.find(b'\x10\x2a\x11', i + 1)
 
 def xmem(c, n):
-    """Metodo 21 (LZX di Xbox) dei bin.zip."""
+    """Method 21 (Xbox LZX) of the bin.zip files."""
     dati, o, fatto = bytearray(), 0, 0
     while fatto < n:
         if c[o] == 0xFF:
@@ -151,7 +151,7 @@ def xmem(c, n):
         else:
             cs, = struct.unpack_from('>H', c, o); us = min(0x8000, n - fatto); o += 2
         if not cs or not us:
-            raise ValueError('blocco vuoto')
+            raise ValueError('empty block')
         dati += c[o:o + cs]; o += cs; fatto += us
     for bit in (16, 17, 15):
         out = ctypes.create_string_buffer(n)
@@ -164,7 +164,7 @@ def xex(path):
     h = dict(struct.unpack('>II', raw[24 + i * 8:32 + i * 8]) for i in range(count))
     fmt = h[0x3FF]
     info, cifra, comp = struct.unpack('>IHH', raw[fmt:fmt + 8])
-    assert comp == 1, f'compressione {comp}'
+    assert comp == 1, f'compression {comp}'
     dati = raw[pe:]
     if cifra:
         k = ctypes.create_string_buffer(16)
@@ -177,7 +177,7 @@ def xex(path):
     for i in range((info - 8) // 8):
         a, z = struct.unpack('>II', raw[fmt + 8 + i * 8:fmt + 16 + i * 8])
         img += dati[pos:pos + a] + bytes(z); pos += a
-    assert img[:2] == b'MZ', 'default.xex non decifrato'
+    assert img[:2] == b'MZ', 'default.xex not decrypted'
     return bytes(img)
 
 trovati, conta = {}, {}
@@ -196,7 +196,7 @@ for p in sorted(media.rglob('*')):
     if not p.is_file():
         continue
     if 'shaders' in p.relative_to(media).parts[0].lower() or nome.endswith('.fxobj'):
-        tieni(p.read_bytes(), 'file sciolti')
+        tieni(p.read_bytes(), 'loose files')
     if nome.endswith('.zip'):
         try:
             with zipfile.ZipFile(p) as z:
@@ -229,10 +229,10 @@ for p in sorted(media.rglob('*')):
                 if buono is None:
                     falliti += 1
                     if falliti <= 5:
-                        print('  non estratto:', p.name, m.filename)
+                        print('  not extracted:', p.name, m.filename)
                 else:
                     letti += 1
-                    tieni(buono, 'piste e altri zip')
+                    tieni(buono, 'tracks and other zips')
 for h, c in trovati.items():
     (lavoro / 'in3' / f'c_{h:016X}.bin').write_bytes(c)
 v = sum(c[3] & 1 for c in trovati.values())
@@ -250,7 +250,7 @@ tutti = sorted((lavoro / 'in3').glob('c_*.bin'))
 env = dict(os.environ, BANJO_DEKO3D_SPIRV_DIR=str(lavoro / 'spirv3'), LD_LIBRARY_PATH=str(xr / 'thirdparty/dxc-bin/lib/x64'))
 scartati = []
 def giro(file, nome):
-    """Un gruppo di shader: la tabella degli ingressi esce solo se nessuno fallisce, quindi si riprova senza i falliti."""
+    """A group of shaders: the input table is written only if none fails, so it is tried again without the failed ones."""
     for _ in range(4):
         if not file:
             return
@@ -262,21 +262,21 @@ def giro(file, nome):
                             xr / 'XenosRecomp/shader_common.h'], env=env, capture_output=True, text=True, errors='replace')
         if r.returncode == 0:
             return
-        if r.returncode < 0:  # si e' chiuso: a meta' per volta finche' si trova chi lo fa chiudere
+        if r.returncode < 0:  # it crashed: halve the group until the one that makes it crash is found
             if len(file) == 1:
-                scartati.append(file[0].stem[2:] + ' chiusura'); return
+                scartati.append(file[0].stem[2:] + ' crash'); return
             m = len(file) // 2
             giro(file[:m], nome + 'a'); giro(file[m:], nome + 'b'); return
         falliti = {int(h, 16): c for h, c in re.findall(r'hash=0x([0-9A-F]{16}) reason=(\S+)', r.stderr + r.stdout)}
         if not falliti:
-            scartati.append(f'{nome}: codice {r.returncode} {r.stderr[-300:]}'); return
+            scartati.append(f'{nome}: code {r.returncode} {r.stderr[-300:]}'); return
         dxc = [l for l in r.stderr.splitlines() if 'error' in l][:3]
         scartati.extend(f'{h:016X} {c} {dxc}' for h, c in falliti.items())
         file = [f for f in file if int(f.stem[2:], 16) not in falliti]
 for i in range(0, len(tutti), 150):
     giro(tutti[i:i + 150], f'g{i // 150:02}')
-    print(f'  {min(i + 150, len(tutti))} di {len(tutti)}', flush=True)
-print('SPIR-V:', len(list((lavoro / 'spirv3').glob('*.spv'))), 'di', len(tutti), '- rejected:', len(scartati))
+    print(f'  {min(i + 150, len(tutti))} of {len(tutti)}', flush=True)
+print('SPIR-V:', len(list((lavoro / 'spirv3').glob('*.spv'))), 'of', len(tutti), '- rejected:', len(scartati))
 for s in scartati[:60]:
     print('  rejected', s)
 PY
@@ -295,9 +295,9 @@ python3 tools/deko3d_shader_package.py --glsl "$lavoro/glsl3_ae" --cache "$lavor
 [ "${PIPESTATUS[0]}" = 0 ] || errore "packaging failed"
 python3 tools/fh1_shader_library.py --containers "$lavoro/in3" --glsl "$lavoro/glsl3_ae" --out "$lavoro/pkg3/fh1_shaders.nfsspv" 2>&1 | tee -a "$log"
 [ "${PIPESTATUS[0]}" = 0 ] || errore "shader library failed"
-pacco="$base/fm4-app/pacco/switch/fm4-nx"
+pacco="$base/fm4-app/package/switch/fm4-nx"
 mkdir -p "$pacco"
 cp "$lavoro/pkg3/deko3d_glsl.bin" "$lavoro/pkg3/fh1_shaders.nfsspv" "$pacco/"
-cp "$log" "$scarico/shader3-fm4.txt"
+cp "$log" "$scarico/shaders.txt"
 echo "DONE: the two shader files are in $pacco"
 ls -l "$pacco"/deko3d_glsl.bin "$pacco"/fh1_shaders.nfsspv

@@ -7,7 +7,7 @@ fuori="$FM4_KIT/out/disc2-for-SD"
 mkdir -p "$fuori"
 posti=("$@")
 [ ${#posti[@]} -gt 0 ] || { echo "Usage: ./build.sh disc2 <Disc 2 folder or ISO>"; exit 1; }
-python3 -I - "$fuori" "${posti[@]}" <<'PY' 2>&1 | tee "$dl/disco2-fm4.txt"
+python3 -I - "$fuori" "${posti[@]}" <<'PY' 2>&1 | tee "$dl/disc2.txt"
 import hashlib, os, re, shutil, struct, sys
 from pathlib import Path
 
@@ -16,12 +16,12 @@ NOMI = {'4d5309100000000%d' % i for i in range(1, 5)}
 FINE = 0xFFFFFF
 
 
-class Errore(Exception):
+class Failure(Exception):
     pass
 
 
 class Pezzo:
-    """Un file dentro un altro (il pacchetto dentro la ISO)."""
+    """A file inside another one (the package inside the ISO)."""
     def __init__(self, percorso, inizio=0, lungo=None):
         self.f = open(percorso, 'rb', buffering=0)
         self.inizio = inizio
@@ -29,13 +29,13 @@ class Pezzo:
 
     def leggi(self, dove, quanti):
         if dove < 0 or dove + quanti > self.lungo:
-            raise Errore('il pacchetto e\' troncato')
+            raise Failure('the package is truncated')
         self.f.seek(self.inizio + dove)
         parti = []
         while quanti:
             b = self.f.read(quanti)
             if not b:
-                raise Errore('il pacchetto e\' troncato')
+                raise Failure('the package is truncated')
             parti.append(b)
             quanti -= len(b)
         return b''.join(parti)
@@ -50,12 +50,12 @@ class Pacchetto:
         self.p = p
         t = p.leggi(0, 0x971A)
         if t[:4] not in (b'LIVE', b'PIRS', b'CON '):
-            raise Errore('non e\' un pacchetto Xbox 360')
+            raise Failure('not an Xbox 360 package')
         u32 = lambda o: struct.unpack_from('>I', t, o)[0]
         if u32(0x360) != 0x4D530910 or u32(0x344) != 2:
-            raise Errore('non e\' un contenuto di Forza Motorsport 4')
+            raise Failure('not a Forza Motorsport 4 content')
         if u32(0x3A9) != 0:
-            raise Errore('formato del pacchetto non previsto (SVOD)')
+            raise Failure('unsupported package format (SVOD)')
         self.base = (u32(0x340) + BLOCCO - 1) & ~(BLOCCO - 1)
         bandiere = t[0x37B]
         self.per_tavola = 1 if bandiere & 1 else 2
@@ -116,7 +116,7 @@ class Pacchetto:
         return t[o:o + 20], int.from_bytes(t[o + 21:o + 24], 'big')
 
     def blocchi(self, n, quanti):
-        """Legge una catena di blocchi, a tratti contigui, e controlla l'impronta di ognuno."""
+        """Reads a chain of blocks, in contiguous runs, and checks the hash of each one."""
         while quanti:
             inizio, impronte, atteso = self.dove(n), [], None
             while quanti and len(impronte) < 256 and self.dove(n) == inizio + len(impronte) * BLOCCO:
@@ -125,14 +125,14 @@ class Pacchetto:
                 quanti -= 1
                 n = dopo
                 if quanti and n == FINE:
-                    raise Errore('un file finisce prima del previsto')
+                    raise Failure('a file ends too early')
                 if not quanti:
                     break
             dati = self.p.leggi(inizio, len(impronte) * BLOCCO)
             for i, impronta in enumerate(impronte):
                 b = dati[i * BLOCCO:(i + 1) * BLOCCO]
                 if hashlib.sha1(b).digest() != impronta:
-                    raise Errore('damaged data: this Disc 2 copy is not good')
+                    raise Failure('damaged data: this Disc 2 copy is not good')
             yield dati
 
     def file(self):
@@ -145,10 +145,10 @@ class Pacchetto:
                     break
                 nome = v[:v[40] & 0x3F].decode('latin-1')
                 if nome in ('.', '..') or re.search(r'[\\/:\x00]', nome):
-                    raise Errore('nome di file non valido')
+                    raise Failure('invalid file name')
                 su = struct.unpack_from('>H', v, 0x32)[0]
                 if su != 0xFFFF and su >= len(voci):
-                    raise Errore('elenco dei file non valido')
+                    raise Failure('invalid file list')
                 voci.append(((voci[su][0] if su != 0xFFFF else ()) + (nome,), bool(v[40] & 0x80), i24(v[0x2F:0x32]),
                              struct.unpack_from('>I', v, 0x34)[0]))
         return voci
@@ -163,7 +163,7 @@ def apri(nome, p, fuori):
     pac = Pacchetto(p)
     voci = pac.file()
     byte = sum(v[3] for v in voci if not v[1])
-    print(f'{nome}: {sum(not v[1] for v in voci)} file, {byte / 1e6:.0f} MB, license {pac.licenza:08X}', flush=True)
+    print(f'{nome}: {sum(not v[1] for v in voci)} files, {byte / 1e6:.0f} MB, license {pac.licenza:08X}', flush=True)
     dest = radice / '00000002' / nome
     dest.mkdir(parents=True, exist_ok=True)
     fatti, detto = 0, 0
@@ -184,8 +184,8 @@ def apri(nome, p, fuori):
                         detto = fatti * 100 // byte // 20 * 20
                         print(f'  {detto}%', flush=True)
         if d.stat().st_size != lungo:
-            raise Errore(f'{d.name} non e\' stato scritto per intero')
-    # La testata si scrive per ultima: dice al gioco che il pacchetto e' completo.
+            raise Failure(f'{d.name} was not written completely')
+    # The header is written last: it tells the game that the package is complete.
     titolo = pac.titolo if pac.titolo[:2] != b'\0\0' else nome.encode('utf-16-be').ljust(256, b'\0')
     t = struct.pack('>II', 1, 2) + titolo + nome.encode().ljust(42, b'\0') + b'\0\0' + bytes(4) + struct.pack('>QI', 0, 0x4D530910) + bytes(4)
     assert len(t) == 0x148
@@ -194,7 +194,7 @@ def apri(nome, p, fuori):
 
 
 def dentro_iso(iso):
-    """I pacchetti dentro l'immagine del disco."""
+    """The packages inside the disc image."""
     with open(iso, 'rb') as f:
         lungo = os.path.getsize(iso)
         for partenza in (0, 0xFB20, 0x20600, 0x2080000, 0xFD90000):
@@ -259,7 +259,7 @@ if libero < serve and not (fuori / '0000000000000000').exists():
 for nome in sorted(trovati):
     try:
         apri(nome, trovati[nome], fuori)
-    except Errore as e:
+    except Failure as e:
         print(f'ERROR in {nome}: {e}')
         sys.exit(1)
 print('DONE:', fuori)

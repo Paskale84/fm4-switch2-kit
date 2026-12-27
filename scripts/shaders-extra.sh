@@ -12,8 +12,8 @@ mkdir -p "$lavoro"
 : > "$log"
 errore() {
   echo "ERROR: $1"
-  { echo "$1"; tail -80 "$log"; } > "$scarico/shader4-fm4.txt" || true
-  echo "Details: $scarico/shader4-fm4.txt"
+  { echo "$1"; tail -80 "$log"; } > "$scarico/shaders-extra.txt" || true
+  echo "Details: $scarico/shaders-extra.txt"
   exit 1
 }
 trap 'errore "stopped at line $LINENO"' ERR
@@ -54,11 +54,11 @@ for h in CERCATI:
         continue
     parole = struct.unpack(f'<{len(trovati[h]) // 4}I', trovati[h])
     if not firma_ok(parole, h):
-        print('  firma non corretta:', h)
+        print('  wrong signature:', h)
         continue
     scrivi(parole, 0, h)
     n += 1
-    print('  aggiunto', h, ' '.join(f'{p:08X}' for p in parole))
+    print('  added', h, ' '.join(f'{p:08X}' for p in parole))
 if 'B6C9863F710683EC' not in trovati:
     sys.exit('Missing vs_B6C9863F710683EC.bin: copy the "captures" folder of the SD card next to build.sh')
 PY
@@ -84,8 +84,8 @@ python3 tools/deko3d_shader_package.py --glsl "$lavoro/glsl3_ae" "$lavoro/glsl4_
 python3 tools/fh1_shader_library.py --containers "$lavoro/in3" "$lavoro/in4" --glsl "$lavoro/glsl3_ae" "$lavoro/glsl4_ae" \
   --out "$lavoro/pkg4/fh1_shaders.nfsspv" 2>&1 | tee -a "$log"
 [ "${PIPESTATUS[0]}" = 0 ] || errore "shader library failed"
-pacco="$base/fm4-app/pacco/switch/fm4-nx"
+pacco="$base/fm4-app/package/switch/fm4-nx"
 mkdir -p "$pacco"
 cp "$lavoro/pkg4/deko3d_glsl.bin" "$lavoro/pkg4/fh1_shaders.nfsspv" "$pacco/"
-cp "$log" "$scarico/shader4-fm4.txt"
+cp "$log" "$scarico/shaders-extra.txt"
 echo "DONE: the two shader files are in $pacco"

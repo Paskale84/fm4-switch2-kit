@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Patches the SDK and the FH1-nx2 renderer for FM4, then compiles and packages fm4nx.nro.
-# The comments and log lines inside the patches are in Italian.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; source "$here/common.sh"
 app="$base/fm4-app"
@@ -15,7 +14,7 @@ export CMAKE_POLICY_VERSION_MINIMUM=3.5
 [ -f "$toolchain" ] || { echo "Missing $toolchain"; exit 1; }
 
 
-# La cartella "cache" dentro il Disco 2 non e' un pacchetto.
+# The "cache" folder inside Disc 2 is not a package.
 python3 -I - "$sdk/src/system/xam/content_manager.cpp" <<'PY' || { echo "Cannot patch the SDK"; exit 1; }
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
@@ -25,7 +24,7 @@ if 'FM4 cache' not in s:
     assert s.count(a) == 1
     p.write_text(s.replace(a, a + '    if (rex::path_to_utf8(file_info.name) == "cache") continue;  // FM4 cache\n'))
 PY
-# Aggiunge alla copia dell'SDK due righe di log sulle richieste di memoria del gioco.
+# Adds two log lines to the SDK about the memory the game asks for.
 python3 -I - "$sdk/src/kernel/xboxkrnl/xboxkrnl_memory.cpp" <<'PY' || { echo "Cannot patch the SDK"; exit 1; }
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
@@ -42,7 +41,7 @@ if 'FM4DIAG' not in s:
         '                 region_size_value, (uint32_t)free_type, result);\n')
     p.write_text(s)
 PY
-# E una riga di log per ogni file letto dentro quella zona di memoria.
+# And a log line for every file read into that memory area.
 python3 -I - "$sdk/src/system/xfile.cpp" <<'PY' || { echo "Cannot patch the SDK"; exit 1; }
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
@@ -55,7 +54,7 @@ if 'FM4DIAG' not in s:
         '                buffer_length, bytes_read, byte_offset, static_cast<uint32_t>(result), entry()->name());\n' + a)
     p.write_text(s)
 PY
-# Correzione: leggere oltre la fine di un file deve dare "fine del file", come su Xbox 360 e Windows.
+# Fix: reading past the end of a file must return "end of file", as on Xbox 360 and Windows.
 python3 -I - "$sdk/src/system/xfile.cpp" <<'PY' || { echo "Cannot patch the SDK"; exit 1; }
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
@@ -67,7 +66,7 @@ if 'FM4FIX' not in s:
                      '    result = X_STATUS_END_OF_FILE;\n' + a)
     p.write_text(s)
 PY
-# Correzione 2: il file si legge in un buffer a parte e nel gioco si copiano solo i byte letti davvero.
+# Fix 2: the file is read into a separate buffer and only the bytes really read are copied to the game.
 python3 -I - "$sdk/src/system/xfile.cpp" <<'PY' || { echo "Cannot patch the SDK"; exit 1; }
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
@@ -86,7 +85,7 @@ if 'FM4BUF' not in s:
     s = '#include <cstring>\n#include <vector>\n' + s
     p.write_text(s)
 PY
-# Misura dell'audio: quanti pezzi mancano quando la console li deve suonare.
+# Audio measure: how many pieces are missing when the console has to play them.
 python3 -I - "$sdk/src/audio/switch/switch_audio_system.cpp" <<'PY' || { echo "Cannot patch the SDK"; exit 1; }
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
@@ -98,14 +97,14 @@ if 'AUDIO: ' not in s:
   fm4_suonati += frames_mixed;
   fm4_mancanti += frames_missing;
   fm4_vuoti += frames_missing ? 1 : 0;
-  if (++fm4_buffer == 469) {  // 10 secondi
-    REXLOG_INFO("AUDIO: in 10 s pezzi suonati {}, mancanti {}, blocchi con buchi {} su 469", fm4_suonati, fm4_mancanti, fm4_vuoti);
+  if (++fm4_buffer == 469) {  // 10 seconds
+    REXLOG_INFO("AUDIO: in 10 s pieces played {}, missing {}, blocks with gaps {} of 469", fm4_suonati, fm4_mancanti, fm4_vuoti);
     fm4_buffer = fm4_suonati = fm4_mancanti = fm4_vuoti = 0;
   }
 """)
     p.write_text(s)
 PY
-# Il codice del gioco tradotto con le ottimizzazioni che il port di Forza Horizon usa e che per FM4 erano spente.
+# The game code translated with the optimizations that the Forza Horizon port uses and that were off for FM4.
 immagine="$(sed -n 's/^set(FM4_CODE_IMAGE "\(.*\)")$/\1/p' "$app/.local/generated/code-image.cmake")"
 vecchio="$app/.local/generated/$immagine"
 gen="$app/.local/gen41"
@@ -152,8 +151,8 @@ dcbt_prefetch = true
 print(f'{len(funzioni)} hot functions of {len(inizi)}')
 PY
   if ! "$rexglue" --log-level info --log-file "$base/fm4-codegen41.log" codegen "$nuovo/fm4_manifest.toml" > "$base/fm4-codegen41.out" 2>&1; then
-    { tail -60 "$base/fm4-codegen41.out"; tail -60 "$base/fm4-codegen41.log"; } > "$base/errori-nro.txt" 2>/dev/null || true
-      echo "ERROR in the translation. See $base/errori-nro.txt."; tail -15 "$base/fm4-codegen41.out"; exit 1
+    { tail -60 "$base/fm4-codegen41.out"; tail -60 "$base/fm4-codegen41.log"; } > "$base/errors-nro.txt" 2>/dev/null || true
+      echo "ERROR in the translation. See $base/errors-nro.txt."; tail -15 "$base/fm4-codegen41.out"; exit 1
   fi
   for d in default speech xmedia; do
     [ -f "$nuovo/$d/sources.cmake" ] || { echo "ERROR: the translation did not create $nuovo/$d"; exit 1; }
@@ -161,8 +160,8 @@ PY
   touch "$gen/fatto"
 fi
 echo "Game code: $(find "$nuovo" -name '*.cpp' | wc -l) files."
-# Correzione 3: la pulizia dopo un avvio non riuscito non deve usare un oggetto che non esiste.
-# In piu' annota nel log ogni passo di quell'avvio, per sapere quale fallisce.
+# Fix 3: the cleanup after a failed start must not use an object that does not exist.
+# It also logs each step of that start, to know which one fails.
 python3 -I - "$gen" <<'PY' || { echo "Cannot patch the translated code"; exit 1; }
 import pathlib, re, sys
 decl = 'extern "C" void fm4_dice(unsigned, unsigned, unsigned);  // FM4NULL\n'
@@ -190,44 +189,44 @@ for path in pathlib.Path(sys.argv[1]).glob('*/default/*.cpp'):
         cambiato = True
     if cambiato:
         path.write_text(text, encoding='utf-8')
-assert fatte == da_fare, 'funzioni non trovate: ' + str(da_fare - fatte)
+assert fatte == da_fare, 'functions not found: ' + str(da_fare - fatte)
 print('translated code patched')
 PY
-# --- il renderer di FH1 (drako3d) dentro l'NRO di FM4 ---
+# --- the FH1 renderer (drako3d) inside the FM4 NRO ---
 fh1src="$base/fh1-nx2-src"
 for f in src/renderer/fh1_dk_nucleo.cpp app/src/fh1_dk_graphics.cpp tools/switch2/include/deko3d.h \
          thirdparty/lsfg-deko3d/src/binding.cpp thirdparty/uam/uam_api.h; do
   [ -f "$fh1src/$f" ] || { echo "Missing $fh1src/$f"; exit 1; }
 done
 drako_inc="$DRAKO3D_INCLUDE"; drako_lib="$DRAKO3D_LIBRARY"; uam2="$UAM2RT_DIR"
-# Le righe di prova su memoria e file rallentano: spente.
+# The test lines about memory and files slow the game down: off.
 sed -i 's|if (buffer_guest_address >= 0x40000000 \&\& buffer_guest_address < 0x42000000)  // FM4DIAG|if (false)  // FM4DIAG|' "$sdk/src/system/xfile.cpp"
 sed -i 's|if (address >= 0x40000000 \&\& address < 0x42000000)  // FM4DIAG|if (false)  // FM4DIAG|; s|if (base_addr_value >= 0x40000000 \&\& base_addr_value < 0x42000000)  // FM4DIAG|if (false)  // FM4DIAG|' "$sdk/src/kernel/xboxkrnl/xboxkrnl_memory.cpp"
 mkdir -p "$app/switch2/dk"
-# Copia del file grafico principale, senza il controllo su un indirizzo che esiste solo in Horizon.
+# Copy of the main graphics file, without the check on an address that exists only in Horizon.
 python3 -I - "$fh1src/app/src/fh1_dk_graphics.cpp" "$app/switch2/dk/fh1_dk_graphics.cpp" <<'PY' || { echo "Cannot prepare the renderer"; exit 1; }
 import pathlib, sys
 s = pathlib.Path(sys.argv[1]).read_text()
 a = 'void Deko3dCommandProcessor::VigilarPalabra(const char* tras, uint32_t detalle) {\n'
 assert s.count(a) == 1
-s = s.replace(a, a + '  return;  // FM4: indirizzo di Forza Horizon\n')
+s = s.replace(a, a + '  return;  // FM4: a Forza Horizon address\n')
 b = '  const bool solo_profundidad = (r[kRegModeControl] & 0x7) == 5;  // the Xenos runs no pixel shader\n'
 assert s.count(b) == 1
-s = s.replace(b, b + """  if (ps && ps->ucode_data_hash() == 0x5B29EBD47C6B9100ull) {  // FM4: disegna la mappa dell'ombra a terra
+s = s.replace(b, b + """  if (ps && ps->ucode_data_hash() == 0x5B29EBD47C6B9100ull) {  // FM4: draws the ground shadow map
     static uint32_t volte = 0;
     if (++volte == 2 || volte == 900 || volte == 3600) {
       for (uint32_t k = 0; k < 6; ++k) {
         const uint32_t* f = &r[0x4800 + k * 6];
-        REXLOG_INFO("OMBRA fetch {}: {:08X} {:08X} {:08X} {:08X} {:08X} {:08X}", k, f[0], f[1], f[2], f[3], f[4], f[5]);
+        REXLOG_INFO("SHADOW fetch {}: {:08X} {:08X} {:08X} {:08X} {:08X} {:08X}", k, f[0], f[1], f[2], f[3], f[4], f[5]);
       }
       for (uint32_t k = 0; k < 256; ++k) {
         float c[4];
         std::memcpy(c, &r[0x4400 + k * 4], 16);
-        if (k < 24 || k >= 240) REXLOG_INFO("OMBRA c{}: {:g} {:g} {:g} {:g}", k, c[0], c[1], c[2], c[3]);
+        if (k < 24 || k >= 240) REXLOG_INFO("SHADOW c{}: {:g} {:g} {:g} {:g}", k, c[0], c[1], c[2], c[3]);
       }
     }
   }
-  if (ps && !solo_profundidad) {  // FM4: chi legge la mappa dell'ombra (fetch 11), e che cosa contiene
+  if (ps && !solo_profundidad) {  // FM4: who reads the shadow map (fetch 11), and what it contains
     const uint32_t* f = &r[0x4800 + 11 * 6];
     if ((f[0] & 3) == 2 && (f[1] & 0x3F) == 6 && (f[2] & 0x3FFFFFF) == (255u | 255u << 13) && (f[5] & 3) == 1) {
       static uint32_t volte = 0;
@@ -239,14 +238,14 @@ s = s.replace(b, b + """  if (ps && ps->ucode_data_hash() == 0x5B29EBD47C6B9100u
           neri[k & 3] += b[k] == 0;
           bianchi[k & 3] += b[k] == 255;
         }
-        REXLOG_INFO("OMBRA mappa {:08X} letta da PS {:016X}: su 65536 punti, neri {} {} {} {}, bianchi {} {} {} {}; fetch "
+        REXLOG_INFO("SHADOW map {:08X} read by PS {:016X}: of 65536 points, black {} {} {} {}, white {} {} {} {}; fetch "
                     "{:08X} {:08X} {:08X} {:08X} {:08X} {:08X}", base, ps->ucode_data_hash(), neri[0], neri[1], neri[2],
                     neri[3], bianchi[0], bianchi[1], bianchi[2], bianchi[3], f[0], f[1], f[2], f[3], f[4], f[5]);
       }
       ++volte;
     }
   }
-  if (vs && vs->ucode_data_hash() == 0x1E6883FCCDE1F688ull) {  // FM4: il comando Clear del gioco
+  if (vs && vs->ucode_data_hash() == 0x1E6883FCCDE1F688ull) {  // FM4: the Clear command of the game
     static std::unordered_set<uint64_t> viste;
     const uint64_t tipo = (uint64_t(r[kRegSurfaceInfo]) << 32 | r[kRegColorInfo]) ^ (uint64_t(r[kRegDepthInfo]) << 13) ^
                           (uint64_t(r[kRegWindowOffset]) << 7) ^ (uint64_t(r[0x2200]) << 24) ^ (uint64_t(r[0x2104]) << 57);
@@ -260,14 +259,14 @@ s = s.replace(b, b + """  if (ps && ps->ucode_data_hash() == 0x5B29EBD47C6B9100u
         std::memcpy(&x, &w, 4);
         punti += fmt::format(" {:g}", x);
       }
-      REXLOG_INFO("PULISCI superficie {:08X} colore {:08X} profondita {:08X} finestra {:08X} ritaglio {:08X}-{:08X} "
-                  "controllo {:08X} maschera {:X} vte {:08X} tipo {:08X} stencil {:08X} punti{}", r[kRegSurfaceInfo], r[kRegColorInfo],
+      REXLOG_INFO("CLEAR surface {:08X} color {:08X} depth {:08X} window {:08X} scissor {:08X}-{:08X} "
+                  "control {:08X} mask {:X} vte {:08X} type {:08X} stencil {:08X} points{}", r[kRegSurfaceInfo], r[kRegColorInfo],
                   r[kRegDepthInfo], r[kRegWindowOffset], r[kRegScissorTl], r[kRegScissorBr], r[0x2200], r[0x2104],
                   r[0x2206], r[0x21FC], r[0x210D], punti);
     }
   }
 """)
-# GOMMA: il pezzo d'auto disegnato con uno shader che cambia formato dei vertici a turno.
+# TIRE: the car part drawn with a shader whose vertex format changes in turns.
 def cambia(a, b):
     global s
     assert s.count(a) == 1, a[:60]
@@ -285,7 +284,7 @@ bool AlternoFm4(const void* vs) {
   }
   return false;
 }
-void SegnaAlternoFm4(const void* vs) {  // solo dal thread che decodifica
+void SegnaAlternoFm4(const void* vs) {  // only from the decoding thread
   const uint32_t n = g_alterni_n_fm4.load(std::memory_order_relaxed);
   if (n >= 64 || AlternoFm4(vs)) return;
   g_alterni_fm4[n].store(vs, std::memory_order_relaxed);
@@ -307,7 +306,7 @@ cambia("""          Sumar(cargas_.por_version);
                 ++viste;
               }
             }
-            REXLOG_INFO("GOMMA shader {:08X} {} parole, {:016X} al posto di {:016X}, stesso programma {}:{}", guest_address,
+            REXLOG_INFO("TIRE shader {:08X} {} words, {:016X} in place of {:016X}, same program {}:{}", guest_address,
                         dword_count, nuova.shader->ucode_data_hash(), vecchia.shader ? vecchia.shader->ucode_data_hash() : 0,
                         vecchia.shader && vecchia.shader->entrada == nuova.shader->entrada, t);
             SegnaAlternoFm4(nuova.shader);
@@ -321,13 +320,13 @@ cambia('  const uint32_t alto = alto_destilado_;\n  if (alto) {\n', """  Raccolt
 """)
 cambia('#include "fh1_nativo_shaders.h"\n', '#include "fh1_nativo_shaders.h"\n#include "fh1_shader_library.h"\n#include <string>\n#include <unordered_map>\n#include <unordered_set>\n')
 cambia('bool Deko3dCommandProcessor::IssueDraw(', """namespace {
-// Con il file gomma.txt: ogni 12 secondi salva i pezzi disegnati piu' volte nello stesso fotogramma (le ruote).
+// With the file tire-capture.txt: every 12 seconds saves the parts drawn several times in the same frame (the wheels).
 template <class S>
 void RaccoltaFm4(const uint32_t* r, rex::memory::Memory* memoria, S* vs, S* ps, uint64_t fotogramma) {
   static const bool attiva = [] {
     std::error_code e;
-    const bool si = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "gomma2.txt", e);
-    REXLOG_INFO("RACCOLTA: {}", si ? "attiva (gomma2.txt)" : "spenta");
+    const bool si = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "tire-capture.txt", e);
+    REXLOG_INFO("CAPTURE: {}", si ? "on (tire-capture.txt)" : "off");
     return si;
   }();
   if (!attiva || !vs || !vs->entrada) return;
@@ -344,7 +343,7 @@ void RaccoltaFm4(const uint32_t* r, rex::memory::Memory* memoria, S* vs, S* ps, 
     if (f) {
       std::fclose(f);
       f = nullptr;
-      REXLOG_INFO("RACCOLTA gomma{}.bin: {} disegni, {} MB, fotogramma {}", numero % 3, disegni, scritti >> 20, salvato);
+      REXLOG_INFO("CAPTURE tire{}.bin: {} draws, {} MB, frame {}", numero % 3, disegni, scritti >> 20, salvato);
       ++numero;
       prossima = std::chrono::steady_clock::now() + std::chrono::seconds(12);
     } else if (contato && fotogramma == contato + 1) {
@@ -353,7 +352,7 @@ void RaccoltaFm4(const uint32_t* r, rex::memory::Memory* memoria, S* vs, S* ps, 
       scritti = 0;
       disegni = 0;
       blocchi.clear();
-      f = std::fopen((rex::filesystem::GetExecutableFolder() / fmt::format("gomma{}.bin", numero % 3)).string().c_str(), "wb");
+      f = std::fopen((rex::filesystem::GetExecutableFolder() / fmt::format("tire{}.bin", numero % 3)).string().c_str(), "wb");
     } else if (std::chrono::steady_clock::now() >= prossima) {
       contato = fotogramma;
       conta.clear();
@@ -363,7 +362,7 @@ void RaccoltaFm4(const uint32_t* r, rex::memory::Memory* memoria, S* vs, S* ps, 
   }
   if (!f && contato != fotogramma) return;
   const uint32_t inizio = r[0x21FC], sorgente = (inizio >> 6) & 3, quanti = inizio >> 16;
-  if (sorgente != 0 || quanti < 60 || (r[0x2000] & 0x3FFF) < 1280) return;  // solo con indici e nella scena grande
+  if (sorgente != 0 || quanti < 60 || (r[0x2000] & 0x3FFF) < 1280) return;  // only with indices and in the large scene
   const uint64_t chi = (uint64_t(r[0x21FA]) << 32 | inizio) ^ (vs->ucode_data_hash() * 0x9E3779B97F4A7C15ull);
   if (!f) {
     ++conta[chi];
@@ -395,7 +394,7 @@ void RaccoltaFm4(const uint32_t* r, rex::memory::Memory* memoria, S* vs, S* ps, 
     ++n_el;
     if ((f0 & 3) == 3) blocco(f0 & 0x1FFFFFFC, ((f1 >> 2) & 0xFFFFFF) * 4);
   }
-  if (r[0x4000 + 127 * 4] << 1) {  // la forma schiacciata della gomma
+  if (r[0x4000 + 127 * 4] << 1) {  // the squashed shape of the tire
     const uint32_t f0 = r[0x4800 + 90 * 2], f1 = r[0x4800 + 90 * 2 + 1];
     if ((f0 & 3) == 3) blocco(f0 & 0x1FFFFFFC, ((f1 >> 2) & 0xFFFFFF) * 4);
   }
@@ -418,7 +417,7 @@ cambia('  fh1::nativo::PeticionDibujo peticion;\n  peticion.registros = r;\n',
 """  if (vs && AlternoFm4(vs)) {
     static const bool salta = [] {
       std::error_code errore;
-      return std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "prova-salta.txt", errore);
+      return std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "test-skip.txt", errore);
     }();
     static std::unordered_set<uint64_t> viste;
     const uint64_t chi = vs->ucode_data_hash() ^ (ps ? ps->ucode_data_hash() * 3 : 0) ^ (uint64_t(r[0x21FC]) << 20);
@@ -441,7 +440,7 @@ cambia('  fh1::nativo::PeticionDibujo peticion;\n  peticion.registros = r;\n',
           t += "]";
         }
       }
-      REXLOG_INFO("GOMMA disegno VS {:016X} PS {:016X} tipo {:08X} dma {:08X} {:08X} base {} superficie {:08X} saltato {}:{}",
+      REXLOG_INFO("TIRE draw VS {:016X} PS {:016X} type {:08X} dma {:08X} {:08X} base {} surface {:08X} skipped {}:{}",
                   vs->ucode_data_hash(), ps ? ps->ucode_data_hash() : 0, r[0x21FC], r[0x21FA], r[0x21FB], r[0x2102],
                   r[kRegSurfaceInfo], salta, t);
     }
@@ -454,7 +453,7 @@ d = pathlib.Path(sys.argv[2])
 if not d.exists() or d.read_text() != s:
     d.write_text(s)
 PY
-# Correzioni del renderer per FM4, su copie dei due file (i sorgenti di FH1 non cambiano).
+# Renderer fixes for FM4, on copies of the two files (the FH1 sources do not change).
 python3 -I - "$fh1src/src/renderer" "$app/switch2/dk" <<'PY' || { echo "Cannot patch the renderer"; exit 1; }
 import pathlib, sys
 da, a = map(pathlib.Path, sys.argv[1:3])
@@ -467,20 +466,20 @@ def scrivi(nome, cambi):
     if not d.exists() or d.read_text() != s:
         d.write_text(s)
 
-# 1. Un vertex shader senza ingressi ha un'intestazione di 36 byte: veniva scartato.
+# 1. A vertex shader without inputs has a 36-byte header: it was rejected.
 scrivi('fh1_nativo_shaders.cpp', [('(shader.vertices ? 40 : 32) > virtuales', '(shader.vertices ? (fh1 ? 36 : 40) : 32) > virtuales')])
 
 scrivi('fh1_dk_destinos.cpp', [
-    # 7. Con le fasce disegnate una per una, ogni fascia sta in cima al bersaglio: la copia non deve cercarla piu' in basso.
+    # 7. With the tiles drawn one by one, each tile is at the top of the target: the copy must not look for it lower down.
     ('int32_t RenderDk::BandaDeMosaico(const RegistrosCopia& reg) {\n  if (reg.alto_destilado) {\n',
      'int32_t RenderDk::BandaDeMosaico(const RegistrosCopia& reg) {\n'
      '  static const bool fasce_separate = REXCVAR_GET(fh1_untile_height) <= 0;\n'
      '  if (reg.alto_destilado || fasce_separate) {\n'),
-    # 10. Le mappe rilette dalla CPU tengono conto anche dell'esponente del bersaglio.
+    # 10. The maps read back by the CPU also take the target's exponent into account.
     ('if (const int32_t sesgo = SesgoDeCopia(reg.rb_copy_dest_info)) {\n      EscalarHalfEnSitio', 'if (const int32_t sesgo = imagen.sesgo) {\n      EscalarHalfEnSitio'),
     ('  if (++lecturas_sincronas_ <= 16) {\n    REXLOG_INFO("[deko3d] sync color read-back #{}: base {:08X} ({},{}) {}x{} pitch {} fmt {}",\n',
      '  if (++lecturas_sincronas_ <= 16) {\n    REXLOG_INFO("[deko3d] sync color read-back #{}: base {:08X} ({},{}) {}x{} pitch {} fmt {}",\n'),
-    # 11. Foto dell'ambiente da cui la CPU ricava la luce sull'auto: il rosa di riempimento non deve contare.
+    # 11. Pictures of the surroundings from which the CPU works out the light on the car: the pink filler must not count.
     ('  uint8_t* const fisica = memoria_->TranslatePhysical(0);\n  const auto& tabla = TablaMosaico2DTexel4();\n  const uint32_t copy_w = std::min(ancho, rect.width);\n  const uint32_t copy_h = std::min(alto, rect.height);\n',
      '  uint8_t* const fisica = memoria_->TranslatePhysical(0);\n  const auto& tabla = TablaMosaico2DTexel4();\n  const uint32_t copy_w = std::min(ancho, rect.width);\n  const uint32_t copy_h = std::min(alto, rect.height);\n'
      '  static std::vector<uint8_t> facce_fm4[6];\n'
@@ -511,7 +510,7 @@ scrivi('fh1_dk_destinos.cpp', [
      '        for (uint32_t k = 0; k < 3; ++k) somma[k] += valore(h[i * 4 + k]);\n'
      '      }\n'
      '    }\n'
-     '    if (foto_fm4 < 6) {  // le sei facce, a riquadri di 64 punti: 0 = vuoto, 9 = tutto pieno\n'
+     '    if (foto_fm4 < 6) {  // the six faces, in squares of 64 points: 0 = empty, 9 = full\n'
      '      for (uint32_t k = 0; k < 6; ++k) {\n'
      '        if (facce_fm4[k].size() != 512u * 512u * 4u) continue;\n'
      '        std::string griglia;\n'
@@ -530,7 +529,7 @@ scrivi('fh1_dk_destinos.cpp', [
      '          }\n'
      '          griglia += 32;\n'
      '        }\n'
-     '        REXLOG_INFO("FACCIA {:08X}: vuoti {} {} {} {} | {}", facce_base_fm4[k], zeri[0], zeri[1], zeri[2], zeri[3], griglia);\n'
+     '        REXLOG_INFO("FACE {:08X}: empty {} {} {} {} | {}", facce_base_fm4[k], zeri[0], zeri[1], zeri[2], zeri[3], griglia);\n'
      '      }\n'
      '      ++foto_fm4;\n'
      '    }\n'
@@ -542,7 +541,7 @@ scrivi('fh1_dk_destinos.cpp', [
      '        const uint16_t* q = h + (64 * 256 + x) * 4;\n'
      '        t += fmt::format(" {}=({:.3f} {:.3f} {:.3f} {:.3f})", x, valore(q[0]), valore(q[1]), valore(q[2]), valore(q[3]));\n'
      '      }\n'
-     '      REXLOG_INFO("LUCE GREZZA {:08X} compressa {} shader {}:{}", base_resuelta, imagen.comprimido, fs_copia_color_valido_, t);\n'
+     '      REXLOG_INFO("RAW LIGHT {:08X} compressed {} shader {}:{}", base_resuelta, imagen.comprimido, fs_copia_color_valido_, t);\n'
      '    }\n'
      '    if (rosa_n && buoni) {\n'
      '      uint16_t medio_h[3];\n'
@@ -556,26 +555,26 @@ scrivi('fh1_dk_destinos.cpp', [
      '    }\n'
      '    static uint32_t volte = 0;\n'
      '    if (volte++ < 200) {\n'
-     '      REXLOG_INFO("LUCE AUTO {:08X}: rosso {:.3f} verde {:.3f} blu {:.3f}; punti rosa tolti {} (righe {}-{}, colonne {}-{}), fotogramma {}",\n'
+     '      REXLOG_INFO("CAR LIGHT {:08X}: red {:.3f} green {:.3f} blue {:.3f}; pink points removed {} (rows {}-{}, columns {}-{}), frame {}",\n'
      '                  base_resuelta, buoni ? somma[0] / buoni : 0.0, buoni ? somma[1] / buoni : 0.0, buoni ? somma[2] / buoni : 0.0,\n'
      '                  rosa_n, riga_min, riga_max, col_min, col_max, fotograma_);\n'
      '    }\n'
      '  }\n'),
-    # 12. Le copie che il gioco rilegge con la CPU (luce sulle auto, miniature) non si comprimono: chi le rilegge non sa
-    #     decomprimerle e il primo pezzo usciva sbagliato.
+    # 12. The copies that the game reads back with the CPU (light on the cars, thumbnails) are not compressed: the reader cannot
+    #     decompress them and the first piece came out wrong.
     ('                  : DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine |\n                        (REXCVAR_GET(fh1_dk_compresion_color) ? DkImageFlags_HwCompression : 0u);\n  if (!CrearImagen(r.imagen,',
      '                  : DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine |\n                        (REXCVAR_GET(fh1_dk_compresion_color) && uint64_t(ancho) * alto > 768u * 384u ? DkImageFlags_HwCompression : 0u);\n  if (!CrearImagen(r.imagen,'),
-    # 13. Una faccia di cubo riscritta fa ricontrollare subito chi la usa.
+    # 13. A rewritten cube face makes its users check it again at once.
     ('          if (hecho_3d || volcado_motor) {\n            if (!resuelta->escrita) {\n',
      '          if (hecho_3d || volcado_motor) {\n            if (ancho == 512 && alto == 512) ++generacion_resueltas_;\n            if (!resuelta->escrita) {\n'),
-    # 14. La mappa della luce calcolata qui.
+    # 14. The light map computed here.
     ('constexpr const char* kFsCopiaEstirada = R"(#version 460\n',
-     '// FM4: la mappa della luce sulle auto, calcolata dalle sei facce del cubo (come fa il gioco).\nconstexpr const char* kFsMappaFm4 = R"(#version 460\nlayout(binding = 1) uniform samplerCube cubo;\nlayout(std140, binding = 0) uniform Copia {\n  ivec4 desplazamiento;\n  vec4 escala;\n} copia;\nlayout(location = 0) out vec4 color;\nvoid main() {\n  const float alto = float(copia.desplazamiento.z);\n  const int n = clamp(2 * (384 / copia.desplazamiento.z), 1, 16);\n  const int m = copia.desplazamiento.z == 128 || copia.desplazamiento.z == 384 ? 1 : n;\n  vec3 somma = vec3(0.0);\n  for (int j = 0; j < m; ++j) {\n    for (int i = 0; i < m; ++i) {\n      const vec2 p = floor(gl_FragCoord.xy) + (vec2(i, j) + 0.5) / float(m);\n      const float th = 3.14159265 * p.y / alto;\n      const float ph = 6.28318531 * fract(p.x / (2.0 * alto)) - 3.14159265;\n      const vec3 dir = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));\n      const vec4 t = textureLod(cubo, dir, 0.0);\n      if (t.y > 0.0) {\n        const float y = exp2((t.z * 255.0 + t.w - 127.0) * 0.5);\n        const float z = y / t.y;\n        const float x = t.x * z;\n        const vec3 rgb = vec3(6.0014 * x - 1.3320 * y + 0.3008 * z, -2.7008 * x + 3.1029 * y - 1.0882 * z,\n                              -1.7996 * x - 5.7721 * y + 5.6268 * z);\n        const bool guasto = rgb.r > 4.0 * (y + 0.05) || rgb.b > 4.0 * (y + 0.05) || rgb.g < 0.0;  // colore impossibile: resta la luminosita\n        somma += clamp(guasto ? vec3(y) : rgb, vec3(0.0), vec3(256.0));\n      }\n    }\n  }\n  color = vec4(somma / float(m * m), 1.0) * copia.escala;\n}\n)";\nDkShader g_fs_mappa_fm4{};\nbool g_fs_mappa_fm4_valido = false;\nImagenDk g_cubo_fm4;\nuint32_t g_cara_fm4 = 0;\nconstexpr const char* kFsCopiaEstirada = R"(#version 460\n'),
+     '// FM4: the map of the light on the cars, computed from the six cube faces (as the game does).\nconstexpr const char* kFsMappaFm4 = R"(#version 460\nlayout(binding = 1) uniform samplerCube cubo;\nlayout(std140, binding = 0) uniform Copia {\n  ivec4 desplazamiento;\n  vec4 escala;\n} copia;\nlayout(location = 0) out vec4 color;\nvoid main() {\n  const float alto = float(copia.desplazamiento.z);\n  const int n = clamp(2 * (384 / copia.desplazamiento.z), 1, 16);\n  const int m = copia.desplazamiento.z == 128 || copia.desplazamiento.z == 384 ? 1 : n;\n  vec3 somma = vec3(0.0);\n  for (int j = 0; j < m; ++j) {\n    for (int i = 0; i < m; ++i) {\n      const vec2 p = floor(gl_FragCoord.xy) + (vec2(i, j) + 0.5) / float(m);\n      const float th = 3.14159265 * p.y / alto;\n      const float ph = 6.28318531 * fract(p.x / (2.0 * alto)) - 3.14159265;\n      const vec3 dir = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));\n      const vec4 t = textureLod(cubo, dir, 0.0);\n      if (t.y > 0.0) {\n        const float y = exp2((t.z * 255.0 + t.w - 127.0) * 0.5);\n        const float z = y / t.y;\n        const float x = t.x * z;\n        const vec3 rgb = vec3(6.0014 * x - 1.3320 * y + 0.3008 * z, -2.7008 * x + 3.1029 * y - 1.0882 * z,\n                              -1.7996 * x - 5.7721 * y + 5.6268 * z);\n        const bool guasto = rgb.r > 4.0 * (y + 0.05) || rgb.b > 4.0 * (y + 0.05) || rgb.g < 0.0;  // impossible color: the brightness is kept\n        somma += clamp(guasto ? vec3(y) : rgb, vec3(0.0), vec3(256.0));\n      }\n    }\n  }\n  color = vec4(somma / float(m * m), 1.0) * copia.escala;\n}\n)";\nDkShader g_fs_mappa_fm4{};\nbool g_fs_mappa_fm4_valido = false;\nImagenDk g_cubo_fm4;\nuint32_t g_cara_fm4 = 0;\nconstexpr const char* kFsCopiaEstirada = R"(#version 460\n'),
     ('  const deko::Compilador::Resultado z = compilador_.Compilar(false, kFsCopiaProfundidad);\n',
-     '  const deko::Compilador::Resultado mappa_fm4 = compilador_.Compilar(false, kFsMappaFm4);\n  g_fs_mappa_fm4_valido = mappa_fm4.ok && nucleo_.CargarShader(g_fs_mappa_fm4, mappa_fm4.dksh, "FM4 light map");\n  REXLOG_INFO("MAPPA: shader {} {}", g_fs_mappa_fm4_valido, mappa_fm4.log);\n  const deko::Compilador::Resultado z = compilador_.Compilar(false, kFsCopiaProfundidad);\n'),
+     '  const deko::Compilador::Resultado mappa_fm4 = compilador_.Compilar(false, kFsMappaFm4);\n  g_fs_mappa_fm4_valido = mappa_fm4.ok && nucleo_.CargarShader(g_fs_mappa_fm4, mappa_fm4.dksh, "FM4 light map");\n  REXLOG_INFO("MAP: shader {} {}", g_fs_mappa_fm4_valido, mappa_fm4.log);\n  const deko::Compilador::Resultado z = compilador_.Compilar(false, kFsCopiaProfundidad);\n'),
     ('            if (ancho == 512 && alto == 512) ++generacion_resueltas_;\n',
-     '            if (ancho == 512 && alto == 512) ++generacion_resueltas_;\n            if (ancho == 512 && alto == 512 && formato_color == 0 && pitch == 520 && dx == 0 && dy == 0) {\n              g_cara_fm4 = base_resuelta;\n            }\n            if (g_foto_fm4 && x0 == 0 && fy0 == 0 && dx == 0 && dy == 0 && !encoger && g_fs_mappa_fm4_valido && g_cara_fm4 &&\n                ((pitch == 320 && ancho == 256 && alto == 128) || (pitch == 800 && alto <= 384 && 384 % alto == 0))) {\n              CaraCubo3D caras_fm4[6];\n              uint32_t base_fm4 = 0;\n              for (uint32_t k = 0; k < 6 && !base_fm4 && g_cara_fm4 >= k * 0x100000u; ++k) {\n                const uint32_t b = g_cara_fm4 - k * 0x100000u;\n                bool todas = b != 0;\n                for (uint32_t c = 0; c < 6 && todas; ++c) {\n                  const auto it = resueltas_.find(b + c * 0x100000u);\n                  todas = it != resueltas_.end() && it->second.escrita && it->second.imagen.viva && it->second.imagen.ancho == 512 &&\n                          it->second.imagen.alto == 512 && it->second.imagen.formato == DkImageFormat_RGBA8_Unorm &&\n                          it->second.imagen.escala == 1.0f;\n                  if (todas) caras_fm4[c] = {0, c, 512, 512, &it->second.imagen};\n                }\n                if (todas) base_fm4 = b;\n              }\n              bool fatta_fm4 = false;\n              if (base_fm4 && (g_cubo_fm4.viva || CrearImagen(g_cubo_fm4, DkImageType_Cubemap, DkImageFormat_RGBA8_Unorm, 512, 512, 1, 1,\n                                                              DkImageFlags_UsageRender, "FM4 light cube")) &&\n                  CopiarCarasCubo3D(g_cubo_fm4, caras_fm4, 6, 1.0f)) {\n                EmitirBarreraFragmentos();\n                fatta_fm4 = Copiar3D(*caras_fm4[0].origen, 0, 0, ancho, alto, resuelta->imagen, 0, 0, escala, &g_fs_mappa_fm4,\n                                     VistaDe(g_cubo_fm4, 0x688, 0x688));\n              }\n              static uint32_t righe_fm4 = 0;\n              if (righe_fm4++ < 60) {\n                REXLOG_INFO("MAPPA {:08X} {}x{}: cubo {:08X}, calcolata {}, scrittura origine {}", base_resuelta, ancho, alto,\n                            base_fm4, fatta_fm4, destino_render->escritura);\n              }\n            }\n'),
-    # 8. L'esponente del bersaglio (RB_COLOR_INFO, bit 20-25): FM4 scrive le distanze dell'ombra moltiplicate per 32.
+     '            if (ancho == 512 && alto == 512) ++generacion_resueltas_;\n            if (ancho == 512 && alto == 512 && formato_color == 0 && pitch == 520 && dx == 0 && dy == 0) {\n              g_cara_fm4 = base_resuelta;\n            }\n            if (g_foto_fm4 && x0 == 0 && fy0 == 0 && dx == 0 && dy == 0 && !encoger && g_fs_mappa_fm4_valido && g_cara_fm4 &&\n                ((pitch == 320 && ancho == 256 && alto == 128) || (pitch == 800 && alto <= 384 && 384 % alto == 0))) {\n              CaraCubo3D caras_fm4[6];\n              uint32_t base_fm4 = 0;\n              for (uint32_t k = 0; k < 6 && !base_fm4 && g_cara_fm4 >= k * 0x100000u; ++k) {\n                const uint32_t b = g_cara_fm4 - k * 0x100000u;\n                bool todas = b != 0;\n                for (uint32_t c = 0; c < 6 && todas; ++c) {\n                  const auto it = resueltas_.find(b + c * 0x100000u);\n                  todas = it != resueltas_.end() && it->second.escrita && it->second.imagen.viva && it->second.imagen.ancho == 512 &&\n                          it->second.imagen.alto == 512 && it->second.imagen.formato == DkImageFormat_RGBA8_Unorm &&\n                          it->second.imagen.escala == 1.0f;\n                  if (todas) caras_fm4[c] = {0, c, 512, 512, &it->second.imagen};\n                }\n                if (todas) base_fm4 = b;\n              }\n              bool fatta_fm4 = false;\n              if (base_fm4 && (g_cubo_fm4.viva || CrearImagen(g_cubo_fm4, DkImageType_Cubemap, DkImageFormat_RGBA8_Unorm, 512, 512, 1, 1,\n                                                              DkImageFlags_UsageRender, "FM4 light cube")) &&\n                  CopiarCarasCubo3D(g_cubo_fm4, caras_fm4, 6, 1.0f)) {\n                EmitirBarreraFragmentos();\n                fatta_fm4 = Copiar3D(*caras_fm4[0].origen, 0, 0, ancho, alto, resuelta->imagen, 0, 0, escala, &g_fs_mappa_fm4,\n                                     VistaDe(g_cubo_fm4, 0x688, 0x688));\n              }\n              static uint32_t righe_fm4 = 0;\n              if (righe_fm4++ < 60) {\n                REXLOG_INFO("MAP {:08X} {}x{}: cube {:08X}, computed {}, source write {}", base_resuelta, ancho, alto,\n                            base_fm4, fatta_fm4, destino_render->escritura);\n              }\n            }\n'),
+    # 8. The target's exponent (RB_COLOR_INFO, bits 20-25): FM4 writes the shadow distances multiplied by 32.
     ('(info_destino >> 24) & 0x1, false, SesgoDeCopia(info_destino), escala_destino);', '(info_destino >> 24) & 0x1, false, SesgoDeCopia(info_destino) + sesgo_bersaglio_fm4, escala_destino);'),
     ('resuelta->imagen.sesgo = flotante ? SesgoDeCopia(info_destino) : 0;', 'resuelta->imagen.sesgo = flotante ? SesgoDeCopia(info_destino) + sesgo_bersaglio_fm4 : 0;'),
     ('      const int32_t sesgo = SesgoDeCopia(reg.rb_copy_dest_info);\n      // A float texture holds', '      const int32_t sesgo = SesgoDeCopia(reg.rb_copy_dest_info) + sesgo_bersaglio_fm4;\n      // A float texture holds'),
@@ -585,11 +584,11 @@ scrivi('fh1_dk_destinos.cpp', [
      '    static bool avisado = false;\n'
      '    if (!avisado) {\n'
      '      avisado = true;\n'
-     '      REXLOG_INFO("OMBRA: bersaglio {:08X} con esponente {}", info_color, sesgo_bersaglio_fm4);\n'
+     '      REXLOG_INFO("SHADOW: target {:08X} with exponent {}", info_color, sesgo_bersaglio_fm4);\n'
      '    }\n'
      '  }\n'
      '  int32_t x0, y0, x1, y1;\n  if (!Rectangulo(reg, pitch, x0, y0, x1, y1)) {\n    return false;\n  }\n  const int32_t banda = BandaDeMosaico(reg);\n  ImagenDk* destino_render'),
-    # 9. Lo stencil non passa nella copia della profondita': i byte si fanno subito, dal bersaglio.
+    # 9. The stencil does not go through the depth copy: the bytes are made at once, from the target.
     ('  SombraMinimoResueltaEscrita(base);\n  if (!intercambio) {\n    ++copias_;\n  }\n',
      '  SombraMinimoResueltaEscrita(base);\n  if (!intercambio) {\n    ++copias_;\n  }\n'
      '  if (!intercambio && formato_textura == 22 && x0 == 0 && y0 + banda == 0 && dx == 0 && dy == 0 && ancho <= 1024 &&\n'
@@ -601,7 +600,7 @@ scrivi('fh1_dk_destinos.cpp', [
     ('    const uint32_t ranura_estencil = VistaEstencilDe(fuente);\n    if (!ranura_estencil || !Copiar3D(fuente, 0, 0,',
      '    const ImagenDk& origen_fm4 = g_origen_bytes_fm4 ? *g_origen_bytes_fm4 : fuente;\n'
      '    const uint32_t ranura_estencil = VistaEstencilDe(origen_fm4);\n    if (!ranura_estencil || !Copiar3D(origen_fm4, 0, 0,'),
-    # 6. Ombra a terra: FM4 rilegge come byte una profondita' a 24 bit interi (k_24_8), non quella in virgola mobile di FH1.
+    # 6. Ground shadow: FM4 reads back as bytes a 24-bit integer depth (k_24_8), not FH1's floating-point one.
     ('const ImagenDk* RenderDk::ResueltaBytesProfundidad(uint32_t base, const ImagenDk& fuente) {\n',
      'static const ImagenDk* g_origen_bytes_fm4 = nullptr;\n'
      'static const char kFsBytesProfundidadEntera[] = R"(#version 460\n'
@@ -626,19 +625,19 @@ scrivi('fh1_dk_destinos.cpp', [
      '    const deko::Compilador::Resultado r = compilador_.Compilar(false, kFsBytesProfundidadEntera);\n'
      '    entera_valida = r.ok && nucleo_.CargarShader(fs_entera, r.dksh, "integer depth as bytes");\n'
      '    if (entera_valida) {\n'
-     '      REXLOG_INFO("OMBRA: profondita {:08X} letta come byte a 24 bit interi", base);\n'
+     '      REXLOG_INFO("SHADOW: depth {:08X} read as bytes of a 24-bit integer", base);\n'
      '    } else {\n'
-     '      REXLOG_ERROR("OMBRA: shader non compilato: {}", r.log);\n'
+     '      REXLOG_ERROR("SHADOW: shader not compiled: {}", r.log);\n'
      '    }\n'
      '  }\n'),
     ('fuente.alto, e.imagen, 0, 0, 1.0f, &fs_bytes_, ranura_estencil)',
      'fuente.alto, e.imagen, 0, 0, 1.0f, entera && entera_valida ? &fs_entera : &fs_bytes_, ranura_estencil)'),
     ('#include "live/readback_wait.h"\n', '#include "live/readback_wait.h"\n#include <cstdio>\n#include <filesystem>\n#include <rex/filesystem.h>\n#include <rex/graphics/fm4_resolve_readbacks.h>\nREXCVAR_DECLARE(int32_t, fh1_untile_height);\n'),
-    # 5. Il tetto di luminosita' dei bersagli 7e3 dell'Xbox (31,875; alfa 0-1; niente NaN), applicato alla copia.
+    # 5. The brightness limit of the Xbox's 7e3 targets (31.875; alpha 0-1; no NaN), applied to the copy.
     ('constexpr const char* kFsCopiaColor = R"(#version 460\n', 'static float g_limite_fm4 = 0.0f;\nstatic bool g_foto_fm4 = false;\nconstexpr const char* kFsCopiaColor = R"(#version 460\n'),
     ('  color = texelFetch(origen, ivec2(gl_FragCoord.xy) + copia.desplazamiento.xy, 0) * copia.escala;\n',
      '  vec4 c = texelFetch(origen, ivec2(gl_FragCoord.xy) + copia.desplazamiento.xy, 0);\n'
-     '  if (copia.desplazamiento.w > 0) {  // foto dell ambiente di FM4\n'
+     '  if (copia.desplazamiento.w > 0) {  // FM4 pictures of the surroundings\n'
      '    if (any(isnan(c)) || any(isinf(c)) || max(max(abs(c.r), abs(c.g)), abs(c.b)) >= 64.0 ||\n'
      '        (c.r >= 8.0 && c.b >= 8.0 && c.g < c.r * 0.05)) {\n'
      '      const int largo = copia.desplazamiento.w;\n'
@@ -684,7 +683,7 @@ scrivi('fh1_dk_destinos.cpp', [
     ('puede_intercambiar = sin_copia && volcar_copia < 0', 'puede_intercambiar = g_limite_fm4 == 0.0f && sin_copia && volcar_copia < 0'),
     ('              !intercambio_entero && !ms && (!encoger || encoger_bloque_min)', '              g_limite_fm4 == 0.0f && !intercambio_entero && !ms && (!encoger || encoger_bloque_min)'),
     ('if (!cubo_directo_hecho && !intercambio_entero && !ms', 'if (g_limite_fm4 == 0.0f && !cubo_directo_hecho && !intercambio_entero && !ms'),
-    # 2. Copie in una texture a due canali da 8 bit (k_8_8): mancavano.
+    # 2. Copies to a texture with two 8-bit channels (k_8_8): they were missing.
     ('DkImageFormat FormatoResuelta(uint32_t formato) {\n  switch (formato) {\n',
      'DkImageFormat FormatoResuelta(uint32_t formato) {\n  switch (formato) {\n'
      '    case uint32_t(xenos::ColorFormat::k_8_8):  // FM4\n      return DkImageFormat_RG8_Unorm;\n'
@@ -693,7 +692,7 @@ scrivi('fh1_dk_destinos.cpp', [
      '        return f == DkImageFormat_RGBA16_Float || f == DkImageFormat_RGBA16_Unorm ? 3 : f == DkImageFormat_RG8_Unorm ? 1 : f == DkImageFormat_R8_Unorm ? 0 : 2;\n'),
     ('(formato_guest == 26 || formato_guest == 32 || formato_guest == 37) ? 3 : 2;',
      '(formato_guest == 26 || formato_guest == 32 || formato_guest == 37) ? 3 : formato_guest == 10 ? 1 : formato_guest == 2 ? 0 : 2;'),
-    # 3. Copie in 16 bit con segno o intere: si tengono i valori veri in virgola mobile, invece di tagliarli tra 0 e 1.
+    # 3. Copies in 16 bits, signed or integer: the true floating-point values are kept, instead of clamping them to 0-1.
     ('    const uint32_t formato_destino = (info_destino >> 7) & 0x3F;\n',
      '    const uint32_t formato_guest_fm4 = (info_destino >> 7) & 0x3F, numero_fm4 = (info_destino >> 13) & 0x7;\n'
      '    const bool con_signo_fm4 = numero_fm4 >= 1 && numero_fm4 <= 3;\n'
@@ -703,7 +702,7 @@ scrivi('fh1_dk_destinos.cpp', [
      '        : formato_guest_fm4;\n'),
     ('      if (num_destino != 0 && !(num_destino == 7 && destino_flotante)) {\n',
      '      if (num_destino != 0 && !destino_flotante) {\n'),
-    # 4. Le copie che il gioco rilegge con la CPU (luce ambiente delle auto, strisce d'asfalto, miniature).
+    # 4. The copies that the game reads back with the CPU (ambient light of the cars, asphalt strips, thumbnails).
     ('      if (espera_lectura) {\n        escala_destino = 1.0f;\n',
      '      if (!espera_lectura && uint64_t(pitch_destino) * alto_destino <= 768u * 384u &&\n'
      '          (fmt_destino == DkImageFormat_RGBA16_Float ||\n'
@@ -716,29 +715,29 @@ scrivi('fh1_dk_destinos.cpp', [
      '      }\n'
      '      if (!espera_lectura && pitch_destino == 256 && alto_destino == 256 && fmt_destino == DkImageFormat_RGBA8_Unorm &&\n'
      '          fotograma_ % 300 == 0) {\n'
-     '        espera_lectura = true;  // ogni tanto, per la misura OMBRA mappa\n'
+     '        espera_lectura = true;  // now and then, for the SHADOW map measure\n'
      '      }\n'
-     '      {  // Una riga per ogni tipo di copia, per confrontarle con la Xbox 360.\n'
+     '      {  // One line for each kind of copy, to compare them with the Xbox 360.\n'
      '        static std::unordered_map<uint64_t, bool> viste_fm4;\n'
      '        const uint64_t tipo = uint64_t(info_destino & 0x3FFFFF) << 32 | uint64_t(pitch_destino & 0x1FFF) << 19 |\n'
      '                              uint64_t(alto_destino & 0x1FFF) << 6 | formato_color;\n'
      '        if (viste_fm4.size() < 80 && viste_fm4.emplace(tipo, true).second) {\n'
-     '          REXLOG_INFO("COPIA {:08X} {}x{} formato {} numero {} esponente {} da formato {} riletta {} superficie {:08X} finestra {:08X}", base_resuelta,\n'
+     '          REXLOG_INFO("COPY {:08X} {}x{} format {} number {} exponent {} from format {} read back {} surface {:08X} window {:08X}", base_resuelta,\n'
      '                      pitch_destino, alto_destino, formato_guest_fm4, numero_fm4, SesgoDeCopia(info_destino),\n'
      '                      formato_color, espera_lectura, reg.rb_surface_info, reg.pa_sc_window_offset);\n'
      '        }\n'
      '      }\n'
      '      if (espera_lectura) {\n        escala_destino = 1.0f;\n'),
-    # 16. Le copie piccole: la console copia sempre a blocchi di 8; le righe in piu vanno tagliate, non schiacciate.
+    # 16. The small copies: the console always copies in blocks of 8; the extra rows must be cut, not squashed.
     ('                           (pedido_ancho * 4 >= cabe_ancho * 5 || pedido_alto * 4 >= cabe_alto * 5);\n',
-     '                           ((pedido_ancho * 4 >= cabe_ancho * 5 && pedido_ancho >= cabe_ancho + 8) ||\n                            (pedido_alto * 4 >= cabe_alto * 5 && pedido_alto >= cabe_alto + 8));  // FM4: meno di 8 e solo arrotondamento\n'),
+     '                           ((pedido_ancho * 4 >= cabe_ancho * 5 && pedido_ancho >= cabe_ancho + 8) ||\n                            (pedido_alto * 4 >= cabe_alto * 5 && pedido_alto >= cabe_alto + 8));  // FM4: less than 8 is only rounding\n'),
     ('constexpr uint32_t kBytesLecturaRanura = 256u << 10;',
      'constexpr uint32_t kBytesLecturaRanura = 1024u << 10;'),
     ('  const uint32_t copy_h = std::min(alto, rect.height);\n',
-     '  const uint32_t copy_h = std::min(alto, rect.height);\n  static uint32_t piccole_fm4 = 0;\n  if (copy_w <= 32 && copy_h <= 16 && piccole_fm4 < 48) {  // le copie piu piccole della luce: vuote = auto rosa\n    ++piccole_fm4;\n    uint32_t vuoti = 0;\n    const uint32_t passo = medio ? 8 : 4;\n    const uint32_t n_ancho = std::min(copy_w, copy_h);\n    for (uint32_t y = 0; y < copy_h; ++y) {\n      for (uint32_t x = 0; x < n_ancho; ++x) {\n        uint32_t v = 0;\n        std::memcpy(&v, cpu + y * bytes_fila + x * passo, 4);\n        vuoti += v == 0;\n      }\n    }\n    uint32_t v0 = 0, v1 = 0;\n    std::memcpy(&v0, cpu, 4);\n    std::memcpy(&v1, cpu + (copy_h - 1) * bytes_fila, 4);\n    REXLOG_INFO("PICCOLA {:08X} {}x{}: vuoti {}, primo {:08X}, ultimo {:08X}", base_resuelta, copy_w, copy_h, vuoti, v0, v1);\n  }\n'),
+     '  const uint32_t copy_h = std::min(alto, rect.height);\n  static uint32_t piccole_fm4 = 0;\n  if (copy_w <= 32 && copy_h <= 16 && piccole_fm4 < 48) {  // the smallest copies of the light: empty = pink cars\n    ++piccole_fm4;\n    uint32_t vuoti = 0;\n    const uint32_t passo = medio ? 8 : 4;\n    const uint32_t n_ancho = std::min(copy_w, copy_h);\n    for (uint32_t y = 0; y < copy_h; ++y) {\n      for (uint32_t x = 0; x < n_ancho; ++x) {\n        uint32_t v = 0;\n        std::memcpy(&v, cpu + y * bytes_fila + x * passo, 4);\n        vuoti += v == 0;\n      }\n    }\n    uint32_t v0 = 0, v1 = 0;\n    std::memcpy(&v0, cpu, 4);\n    std::memcpy(&v1, cpu + (copy_h - 1) * bytes_fila, 4);\n    REXLOG_INFO("SMALL {:08X} {}x{}: empty {}, first {:08X}, last {:08X}", base_resuelta, copy_w, copy_h, vuoti, v0, v1);\n  }\n'),
 ])
 PY
-# Le gomme: la seconda lettura della forma usava, come numero del vertice, il risultato della prima.
+# The tires: the second read of the shape used the result of the first one as the vertex number.
 python3 -I - "$fh1src/src/renderer/fh1_dk_shaders.cpp" "$app/switch2/dk/fh1_dk_shaders.cpp" <<'PY' || { echo "Cannot patch the shader loader"; exit 1; }
 import pathlib, sys
 s = pathlib.Path(sys.argv[1]).read_text()
@@ -748,7 +747,7 @@ a = """    const size_t pf = l.find("float _");
     }
 """
 assert s.count(a) == 1
-s = s.replace(a, """    // FM4: lo stesso senza la variabile di passaggio: min((<base> + (uint((int(floor(_v.x)) * ...
+s = s.replace(a, """    // FM4: the same without the temporary variable: min((<base> + (uint((int(floor(_v.x)) * ...
     {
       const std::string prima = std::string(kMin) + base_full + std::string(kMiniMid);
       if (const size_t pd = l.find(prima); pd != std::string_view::npos) {
@@ -775,18 +774,18 @@ s = s.replace(a, """    // FM4: lo stesso senza la variabile di passaggio: min((
 b = """  for (auto it = reemplazos.rbegin(); it != reemplazos.rend(); ++it) {
 """
 assert s.count(b) == 1
-s = s.replace(b, """  REXLOG_INFO("GOMMA: corretta la seconda lettura in uno shader ({} punti)", reemplazos.size());
+s = s.replace(b, """  REXLOG_INFO("TIRE: second read fixed in a shader ({} places)", reemplazos.size());
 """ + b)
 if 'rex/logging.h' not in s:
     i = s.index('#include')
     s = s[:i] + '#include <rex/logging.h>\n' + s[i:]
-# Il carbonio: il livello scritto dallo shader si somma a quello calcolato dalla distanza (su FM4 sempre: 241 letture su 241),
-# la traduzione lo usava da solo e da lontano restava la trama piena.
+# The carbon fiber: the level written by the shader is added to the one computed from the distance (always in FM4: 241 reads of 241),
+# the translation used it alone and the full pattern stayed visible from far away.
 c = """    CorregirIndiceCuboEnBucle(texto);
 """
 assert s.count(c) == 1
 s = s.replace(c, c + """    for (size_t p = texto.find("textureLod(dk_tex_b"); p != std::string::npos; p = texto.find("textureLod(dk_tex_b", p)) {
-      texto.erase(p + 7, 3);  // textureLod -> texture: l'ultimo numero diventa una correzione
+      texto.erase(p + 7, 3);  // textureLod -> texture: the last number becomes a bias
     }
 """)
 d = pathlib.Path(sys.argv[2])
@@ -800,10 +799,10 @@ for a, b in (
     ('  if (aniso > 1 && s.minFilter == DkFilter_Linear',
      '  if (aniso > 1 && s.wrapMode[0] != DkWrapMode_ClampToBorder && s.minFilter == DkFilter_Linear'),
     ('      // The emulation\'s copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy\n',
-     '      // FM4: anche i livelli ridotti (asfalto, vernici): il gioco li copia uno per uno dopo la base. Senza, da lontano sgrana.\n      if (!unidimensional && ajuste + resuelta->sesgo == 0 && !resuelta->comprimido && resuelta->escala == 1.0f &&\n          resuelta->ancho == (f[2] & 0x1FFF) + 1 && resuelta->alto == ((f[2] >> 13) & 0x1FFF) + 1 && (f[5] >> 12) != 0 &&\n          ((f[4] >> 6) & 0xF) != 0 && ((f[4] >> 2) & 0xF) == 0 && resuelta == TexturaResuelta(base_phys)) {\n        const uint32_t w0 = resuelta->ancho, h0 = resuelta->alto;\n        const auto it_base = resueltas_.find(base_phys);\n        const uint32_t fg = it_base != resueltas_.end() ? it_base->second.formato_guest : 6;\n        const uint32_t byte = fg == 26 || fg == 32 || fg == 37 ? 8 : fg == 2 ? 1 : fg == 10 || fg == 24 || fg == 30 || fg == 4 ? 2 : 4;\n        uint32_t ultimo = std::min({(f[4] >> 6) & 0xFu, Log2Suelo(std::max(w0, h0)), 11u});\n        if ((f[5] >> 11) & 0x1) ultimo = std::min(ultimo, std::max(NivelEmpaquetado(w0, h0), 1u) - 1u);\n        std::array<const ImagenDk*, 12> livelli{};\n        livelli[0] = resuelta;\n        uint32_t n = 1, dir = ((f[5] >> 12) & 0x1FFFF) << 12;\n        const auto quando = [&](uint32_t d) -> uint64_t {\n          const auto it = resueltas_.find(d);\n          return it == resueltas_.end() || it->second.fotograma_resolucion == UINT64_MAX ? 0 : it->second.fotograma_resolucion;\n        };\n        if (quando(base_phys) + 2 > fotograma_) ultimo = 0;  // appena riscritta: solo la base\n        for (uint32_t k = 1; k <= ultimo; ++k) {\n          const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n          const ImagenDk* m = TexturaResuelta(dir & 0x1FFFFFFF);\n          if (!m || m->profundidad || m->comprimido || m->formato != resuelta->formato || m->escala != 1.0f || m->ancho < w ||\n              m->alto < h || m->ancho > ((w + 31) & ~31u) || m->alto > ((h + 31) & ~31u) ||\n              quando(base_phys) > quando(dir & 0x1FFFFFFF) + 1) {\n            break;\n          }\n          livelli[k] = m;\n          n = k + 1;\n          dir += (((std::max(std::bit_ceil(w0) >> k, 1u) + 31) & ~31u) * ((std::max(std::bit_ceil(h0) >> k, 1u) + 31) & ~31u) * byte +\n                  4095) & ~4095u;\n        }\n        if (n > 1) {\n          struct Catena { ImagenDk imagen; std::array<uint64_t, 12> versioni{}; uint64_t uso = 0; };\n          static std::unordered_map<uint32_t, Catena> catene;\n          if (catene.size() >= 96 && !catene.count(base_phys)) {\n            for (auto it = catene.begin(); it != catene.end();) {\n              if (it->second.uso + 300 < fotograma_) {\n                if (it->second.imagen.viva) DestruirImagen(it->second.imagen);\n                it = catene.erase(it);\n              } else {\n                ++it;\n              }\n            }\n          }\n          if (catene.size() < 256 || catene.count(base_phys)) {\n            Catena& c = catene[base_phys];\n            c.uso = fotograma_;\n            if (c.imagen.viva && (c.imagen.ancho != w0 || c.imagen.alto != h0 || c.imagen.formato != resuelta->formato ||\n                                  c.imagen.niveles != n)) {\n              DestruirImagen(c.imagen);\n              c.imagen = ImagenDk{};\n              c.versioni = {};\n            }\n            if (!c.imagen.viva) {\n              CrearImagen(c.imagen, DkImageType_2D, resuelta->formato, w0, h0, 1, n,\n                          DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine, "FM4 mip chain");\n              static uint32_t righe = 0;\n              if (righe++ < 60) {\n                REXLOG_INFO("LIVELLI {:08X} {}x{} formato {}: {} livelli su {}, creata {}", base_phys, w0, h0, fg, n, ultimo + 1,\n                            c.imagen.viva);\n              }\n            }\n            if (c.imagen.viva) {\n              bool sporca = false;\n              for (uint32_t k = 0; k < n; ++k) sporca |= c.versioni[k] != livelli[k]->version + 1;\n              if (sporca) {\n                AsegurarTrabajo();\n                DkCmdBuf cmd = nucleo_.comandos();\n                DesactivarTiledCache(true);\n                pase_admite_tiled_cache_ = false;\n                const bool tenia_pase = g_.pase_valido;\n                const uint32_t cat_previa = categoria_pase_;\n                MarcarGpu(kGpuCopias);\n                AntesDeTransferir();\n                for (uint32_t k = 0; k < n; ++k) {\n                  if (c.versioni[k] == livelli[k]->version + 1) continue;\n                  c.versioni[k] = livelli[k]->version + 1;\n                  const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n                  DkImageView da, verso;\n                  dkImageViewDefaults(&da, &livelli[k]->imagen);\n                  dkImageViewDefaults(&verso, &c.imagen.imagen);\n                  verso.mipLevelOffset = uint8_t(k);\n                  verso.mipLevelCount = 1;\n                  const DkImageRect r = {0, 0, 0, w, h, 1};\n                  dkCmdBufCopyImage(cmd, &da, &r, &verso, &r, 0);\n                  MarcarTransferencia(7, livelli[k], &c.imagen, w, h);\n                }\n                trabajo_3d_sin_barrera_ = false;\n                rop_sin_barrera_ = false;\n                copia3d_pendiente_ = false;\n                n_copias_cadena_ = 0;\n                Escribio(c.imagen);\n                OlvidarEstado();\n                copia_epoca_enlazada_ = copia_epoca_;\n                if (tenia_pase) MarcarGpu(cat_previa);\n              }\n              prueba(true);\n              return VistaDe(c.imagen, swizzle, resuelta->intercambio_rb ? kSwizzleBGRA : kSwizzleRGBA);\n            }\n          }\n        }\n      }\n      // The emulation\'s copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy\n'),
+     '      // FM4: the mip levels too (asphalt, paint): the game copies them one by one after the base. Without them, far surfaces look grainy.\n      if (!unidimensional && ajuste + resuelta->sesgo == 0 && !resuelta->comprimido && resuelta->escala == 1.0f &&\n          resuelta->ancho == (f[2] & 0x1FFF) + 1 && resuelta->alto == ((f[2] >> 13) & 0x1FFF) + 1 && (f[5] >> 12) != 0 &&\n          ((f[4] >> 6) & 0xF) != 0 && ((f[4] >> 2) & 0xF) == 0 && resuelta == TexturaResuelta(base_phys)) {\n        const uint32_t w0 = resuelta->ancho, h0 = resuelta->alto;\n        const auto it_base = resueltas_.find(base_phys);\n        const uint32_t fg = it_base != resueltas_.end() ? it_base->second.formato_guest : 6;\n        const uint32_t byte = fg == 26 || fg == 32 || fg == 37 ? 8 : fg == 2 ? 1 : fg == 10 || fg == 24 || fg == 30 || fg == 4 ? 2 : 4;\n        uint32_t ultimo = std::min({(f[4] >> 6) & 0xFu, Log2Suelo(std::max(w0, h0)), 11u});\n        if ((f[5] >> 11) & 0x1) ultimo = std::min(ultimo, std::max(NivelEmpaquetado(w0, h0), 1u) - 1u);\n        std::array<const ImagenDk*, 12> livelli{};\n        livelli[0] = resuelta;\n        uint32_t n = 1, dir = ((f[5] >> 12) & 0x1FFFF) << 12;\n        const auto quando = [&](uint32_t d) -> uint64_t {\n          const auto it = resueltas_.find(d);\n          return it == resueltas_.end() || it->second.fotograma_resolucion == UINT64_MAX ? 0 : it->second.fotograma_resolucion;\n        };\n        if (quando(base_phys) + 2 > fotograma_) ultimo = 0;  // just rewritten: only the base\n        for (uint32_t k = 1; k <= ultimo; ++k) {\n          const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n          const ImagenDk* m = TexturaResuelta(dir & 0x1FFFFFFF);\n          if (!m || m->profundidad || m->comprimido || m->formato != resuelta->formato || m->escala != 1.0f || m->ancho < w ||\n              m->alto < h || m->ancho > ((w + 31) & ~31u) || m->alto > ((h + 31) & ~31u) ||\n              quando(base_phys) > quando(dir & 0x1FFFFFFF) + 1) {\n            break;\n          }\n          livelli[k] = m;\n          n = k + 1;\n          dir += (((std::max(std::bit_ceil(w0) >> k, 1u) + 31) & ~31u) * ((std::max(std::bit_ceil(h0) >> k, 1u) + 31) & ~31u) * byte +\n                  4095) & ~4095u;\n        }\n        if (n > 1) {\n          struct Catena { ImagenDk imagen; std::array<uint64_t, 12> versioni{}; uint64_t uso = 0; };\n          static std::unordered_map<uint32_t, Catena> catene;\n          if (catene.size() >= 96 && !catene.count(base_phys)) {\n            for (auto it = catene.begin(); it != catene.end();) {\n              if (it->second.uso + 300 < fotograma_) {\n                if (it->second.imagen.viva) DestruirImagen(it->second.imagen);\n                it = catene.erase(it);\n              } else {\n                ++it;\n              }\n            }\n          }\n          if (catene.size() < 256 || catene.count(base_phys)) {\n            Catena& c = catene[base_phys];\n            c.uso = fotograma_;\n            if (c.imagen.viva && (c.imagen.ancho != w0 || c.imagen.alto != h0 || c.imagen.formato != resuelta->formato ||\n                                  c.imagen.niveles != n)) {\n              DestruirImagen(c.imagen);\n              c.imagen = ImagenDk{};\n              c.versioni = {};\n            }\n            if (!c.imagen.viva) {\n              CrearImagen(c.imagen, DkImageType_2D, resuelta->formato, w0, h0, 1, n,\n                          DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine, "FM4 mip chain");\n              static uint32_t righe = 0;\n              if (righe++ < 60) {\n                REXLOG_INFO("LEVELS {:08X} {}x{} format {}: {} levels of {}, created {}", base_phys, w0, h0, fg, n, ultimo + 1,\n                            c.imagen.viva);\n              }\n            }\n            if (c.imagen.viva) {\n              bool sporca = false;\n              for (uint32_t k = 0; k < n; ++k) sporca |= c.versioni[k] != livelli[k]->version + 1;\n              if (sporca) {\n                AsegurarTrabajo();\n                DkCmdBuf cmd = nucleo_.comandos();\n                DesactivarTiledCache(true);\n                pase_admite_tiled_cache_ = false;\n                const bool tenia_pase = g_.pase_valido;\n                const uint32_t cat_previa = categoria_pase_;\n                MarcarGpu(kGpuCopias);\n                AntesDeTransferir();\n                for (uint32_t k = 0; k < n; ++k) {\n                  if (c.versioni[k] == livelli[k]->version + 1) continue;\n                  c.versioni[k] = livelli[k]->version + 1;\n                  const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n                  DkImageView da, verso;\n                  dkImageViewDefaults(&da, &livelli[k]->imagen);\n                  dkImageViewDefaults(&verso, &c.imagen.imagen);\n                  verso.mipLevelOffset = uint8_t(k);\n                  verso.mipLevelCount = 1;\n                  const DkImageRect r = {0, 0, 0, w, h, 1};\n                  dkCmdBufCopyImage(cmd, &da, &r, &verso, &r, 0);\n                  MarcarTransferencia(7, livelli[k], &c.imagen, w, h);\n                }\n                trabajo_3d_sin_barrera_ = false;\n                rop_sin_barrera_ = false;\n                copia3d_pendiente_ = false;\n                n_copias_cadena_ = 0;\n                Escribio(c.imagen);\n                OlvidarEstado();\n                copia_epoca_enlazada_ = copia_epoca_;\n                if (tenia_pase) MarcarGpu(cat_previa);\n              }\n              prueba(true);\n              return VistaDe(c.imagen, swizzle, resuelta->intercambio_rb ? kSwizzleBGRA : kSwizzleRGBA);\n            }\n          }\n        }\n      }\n      // The emulation\'s copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy\n'),
     ('#include <rex/cvar.h>\n', '#include <rex/cvar.h>\n#include <rex/filesystem.h>\n'),
     ('        niveles = s + 1;\n      }\n',
-     '        niveles = s + 1;\n      }\n      // FM4: facce nuove con i livelli ridotti di una foto precedente: si usano solo le facce.\n      if (ancho == 512 && alto == 512 && niveles > 1) {\n        const auto quando = [&](uint64_t indirizzo) -> uint64_t {\n          const auto it = resueltas_.find(uint32_t(indirizzo & 0x1FFFFFFF));\n          return it == resueltas_.end() || it->second.fotograma_resolucion == UINT64_MAX ? 0 : it->second.fotograma_resolucion;\n        };\n        uint64_t facce = UINT64_MAX, ridotti = 0;\n        for (uint32_t c = 0; c < 6; ++c) {\n          facce = std::min(facce, quando(dir_base + c * zancada_cara));\n          ridotti = std::max(ridotti, quando(dir_mips + regiones[1].desplazamiento + c * regiones[1].zancada));\n        }\n        if (facce > ridotti + 1) {\n          niveles = 1;\n          static uint32_t righe = 0;\n          static uint64_t ultima = 0;\n          if (ultima != facce && righe++ < 40) {\n            REXLOG_INFO("CUBO {:08X}: facce del fotogramma {}, livelli ridotti del {}: scartati", base, facce, ridotti);\n          }\n          ultima = facce;\n        }\n      }\n'),
+     '        niveles = s + 1;\n      }\n      // FM4: new faces with the mip levels of an earlier picture: only the faces are used.\n      if (ancho == 512 && alto == 512 && niveles > 1) {\n        const auto quando = [&](uint64_t indirizzo) -> uint64_t {\n          const auto it = resueltas_.find(uint32_t(indirizzo & 0x1FFFFFFF));\n          return it == resueltas_.end() || it->second.fotograma_resolucion == UINT64_MAX ? 0 : it->second.fotograma_resolucion;\n        };\n        uint64_t facce = UINT64_MAX, ridotti = 0;\n        for (uint32_t c = 0; c < 6; ++c) {\n          facce = std::min(facce, quando(dir_base + c * zancada_cara));\n          ridotti = std::max(ridotti, quando(dir_mips + regiones[1].desplazamiento + c * regiones[1].zancada));\n        }\n        if (facce > ridotti + 1) {\n          niveles = 1;\n          static uint32_t righe = 0;\n          static uint64_t ultima = 0;\n          if (ultima != facce && righe++ < 40) {\n            REXLOG_INFO("CUBE {:08X}: faces of frame {}, mip levels of {}: dropped", base, facce, ridotti);\n          }\n          ultima = facce;\n        }\n      }\n'),
     ('for (uint32_t s = 0; refrescar && s < niveles; ++s) {',
      'for (uint32_t s = 0; (refrescar || ancho == 512) && s < niveles; ++s) {'),
     ('    if (const ImagenDk* resuelta = TexturaResuelta(base_phys)) {\n      es_resuelta_out = true;\n',
@@ -837,18 +836,18 @@ for a, b in (
      '        v.fotogramma = fotograma_;\n'
      '        static uint32_t righe = 0;\n'
      '        if (v.cpu && righe++ < 60) {\n'
-     '          REXLOG_INFO("RISCRITTA {:08X}: chiesta {}x{} riga {}, copia {}x{}: letta dalla memoria", base_phys, ancho_f, alto_f, pitch_f,\n'
+     '          REXLOG_INFO("REWRITTEN {:08X}: asked {}x{} pitch {}, copy {}x{}: read from memory", base_phys, ancho_f, alto_f, pitch_f,\n'
      '                      copia->ancho, copia->alto);\n'
      '        }\n'
      '      }\n'
      '      return v.cpu ? nullptr : copia;\n'
      '    };\n'
      '    if (const ImagenDk* resuelta = vigente_fm4()) {\n      es_resuelta_out = true;\n'
-     '      // FM4: con il file senza-ombra.txt accanto al gioco, la mappa dell\'ombra dell\'auto e\' tutta illuminata.\n'
+     '      // FM4: with the file no-shadow.txt next to the game, the shadow map of the car is fully lit.\n'
      '      static const bool senza_ombra = [] {\n'
      '        std::error_code error;\n'
-     '        const bool si = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "senza-ombra.txt", error);\n'
-     '        REXLOG_INFO("OMBRA: {}", si ? "tolta (senza-ombra.txt)" : "accesa");\n'
+     '        const bool si = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-shadow.txt", error);\n'
+     '        REXLOG_INFO("SHADOW: {}", si ? "removed (no-shadow.txt)" : "on");\n'
      '        return si;\n'
      '      }();\n'
      '      if (senza_ombra && !unidimensional && formato_fetch == 6 && (f[5] & 0x3) == 1 && resuelta->ancho == 256 &&\n'
@@ -863,7 +862,7 @@ PY
 python3 -I - "$fh1src/src/renderer/fh1_dk_dibujos.cpp" "$app/switch2/dk/fh1_dk_dibujos.cpp" <<'PY' || { echo "Cannot patch the renderer"; exit 1; }
 import pathlib, sys
 s = pathlib.Path(sys.argv[1]).read_text()
-# I rettangoli a schermo si disegnano spesso una volta sola: i loro vertici si ricontrollano sempre per intero.
+# The screen rectangles are often drawn only once: their vertices are always checked in full.
 DEF = 'void RenderDk::RefrescarCalientes() {\n'
 assert s.count(DEF) == 1
 s = s.replace(DEF, DEF + """  struct AllaFine {
@@ -899,15 +898,15 @@ s = s.replace(DEF, DEF + """  struct AllaFine {
 """)
 INC = '#include <rex/cvar.h>\n'
 assert s.count(INC) == 1
-s = s.replace(INC, '#include <atomic>\n' + INC + 'std::atomic<int> g_prova_fm4{0};  // prova-auto.txt: quale scorciatoia e spenta adesso\n')
+s = s.replace(INC, '#include <atomic>\n' + INC + 'std::atomic<int> g_prova_fm4{0};  // test-auto.txt: which shortcut is off now\n')
 FR = "exigir_frescas_ = ((r[gr::XE_GPU_REG_RB_COLOR_INFO] >> 16) & 0xF) == 10;"
 assert s.count(FR) == 1
 s = s.replace(FR, FR[:-1] + " || g_prova_fm4.load(std::memory_order_relaxed) == 7;")
 a = 'CopiarVertices(TrabajoCopia{origen.datos, destino, origen.bytes / 4, origen.orden});\n          }, exigir_frescas_);'
 assert s.count(a) == 1
 s = s.replace(a, a.replace('exigir_frescas_', 'exigir_frescas_ || tipo == 8'))
-# Le gomme: lo shader legge la forma schiacciata dalla memoria con il numero del vertice. Con il primo vertice a zero
-# quel numero e' lo stesso del gioco, comunque lo conti la scheda.
+# The tires: the shader reads the squashed shape from memory with the vertex number. With the first vertex at zero
+# that number is the same as in the game, however the GPU counts it.
 a = """  if (vmax - vmin >= kMaxVerticesPorDibujo) {
     return Rechazar(8, "vertex range too large");
 """
@@ -917,7 +916,7 @@ s = s.replace(a, """  if (con_indices && vmin) {
     if (((uso_fm4.ssbos >> 15) & 0x1) && (uso_fm4.lee_atados || (r[kRegConstantesVs + 127 * 4] << 1))) {
       static std::atomic<uint32_t> avisos_fm4{0};
       if (avisos_fm4.fetch_add(1, std::memory_order_relaxed) < 12) {
-        REXLOG_INFO("GOMMA vertici da zero: VS {:016X}, primo {}, ultimo {}", p.vs->huella, vmin, vmax);
+        REXLOG_INFO("TIRE vertices from zero: VS {:016X}, first {}, last {}", p.vs->huella, vmin, vmax);
       }
       vmin = 0;
     }
@@ -928,7 +927,7 @@ if not d.exists() or d.read_text() != s:
     d.write_text(s)
 PY
 cat > "$app/switch2/dk/dk_vuoti.cpp" <<'VUOTI'
-// Parti di FH1 che il renderer chiama e che per FM4 non servono (o non ci sono ancora).
+// Parts of FH1 that the renderer calls and that FM4 does not need (or does not have yet).
 #include <atomic>
 #include <cstdint>
 
@@ -939,7 +938,7 @@ cat > "$app/switch2/dk/dk_vuoti.cpp" <<'VUOTI'
 #include "live/switch_keyboard.h"
 
 REXCVAR_DEFINE_BOOL(pinyon_shift_fh1_shadows, true, "FM4", "Ombre");
-REXCVAR_DEFINE_UINT32(pinyon_shift_fh1_render_fps_limit, 30, "FM4", "Limite fotogrammi");
+REXCVAR_DEFINE_UINT32(pinyon_shift_fh1_render_fps_limit, 30, "FM4", "Frame limit");
 
 std::atomic<uint64_t> g_fh1_fence_wait_calls{0}, g_fh1_fence_wait_blocks{0}, g_fh1_fence_wait_ns{0};
 
@@ -965,7 +964,7 @@ bool IsKeyboardActive() { return false; }
 }  // namespace forza::kbd
 
 namespace fh1::nativo {
-bool Activo() { return true; }  // il renderer e' quello nativo
+bool Activo() { return true; }  // the renderer is the native one
 }  // namespace fh1::nativo
 VUOTI
 
@@ -1004,7 +1003,7 @@ foreach(tree IN ITEMS default speech xmedia)
     endif()
 endforeach()
 
-# --- passo 3: NRO di prova senza grafica ---
+# --- step 3: the NRO ---
 add_executable(fm4nx main.cpp static_modules.cpp "${CMAKE_CURRENT_BINARY_DIR}/hook_vuoti.cpp")
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/hook_vuoti.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/hook_vuoti.py"
@@ -1033,7 +1032,7 @@ foreach(_facade IN ITEMS SpeechFacade:fm4_speech XMediaFacade:fm4_xmedia)
     set_source_files_properties("${_object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
     target_sources(fm4nx PRIVATE "${_object}")
 endforeach()
-# --- renderer di FH1 ---
+# --- FH1 renderer ---
 set(LSFG "${FH1SRC}/thirdparty/lsfg-deko3d")
 set(GPU_INCLUDES "${FH1SRC}/tools/switch2/include" "${DRAKO_INC}")
 file(GLOB LSFG_SOURCES "${LSFG}/src/*.cpp")
@@ -1051,8 +1050,8 @@ target_include_directories(fm4nx PRIVATE "${FH1SRC}/src/renderer" "${FH1SRC}/app
 target_include_directories(fm4nx BEFORE PRIVATE ${GPU_INCLUDES})
 target_include_directories(fm4nx SYSTEM PRIVATE "${UAM2RT}/include")
 target_link_libraries(fm4nx PRIVATE lsfg_deko3d "${UAM2RT}/lib/libuam2rt.a" "${DRAKO_LIB}" zstd z)
-# Compilazione spinta (LTO), come nel port di Forza Horizon: codice del gioco e nostro insieme, SDK escluso.
-option(FM4_LTO "LTO sul codice del gioco e del renderer" OFF)
+# Link-time optimization (LTO), as in the Forza Horizon port: the game code and ours together, without the SDK.
+option(FM4_LTO "LTO on the code of the game and of the renderer" OFF)
 target_compile_definitions(fm4nx PRIVATE FM4_SPINTA=$<BOOL:${FM4_LTO}>)
 if(FM4_LTO)
     target_compile_options(fm4_default PRIVATE -flto -fno-fat-lto-objects)
@@ -1064,7 +1063,7 @@ endif()
 rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.41" ICON "${ICONA}")
 CMAKE
 cat > "$app/switch2/main.cpp" <<'MAINCPP'
-// FM4 per Switch 2, prova senza grafica: avvia la logica del gioco e scrive il log.
+// FM4 for Switch 2: starts the game and writes the log.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -1107,11 +1106,11 @@ extern "C" uint32_t RexSwitchHandleFor(pthread_t thread);  // SDK, src/core/thre
 
 extern std::atomic<int> g_prova_fm4;
 
-// Miniature delle auto, come nella versione PC (src/game_hooks.cpp): dall'inizio del disegno al salvataggio ogni copia
-// torna nella memoria del gioco, e il disegno aspetta che la luce sull'auto sia aggiornata.
+// Car thumbnails, as in the PC version (src/game_hooks.cpp): from the start of the drawing to the save, every copy
+// goes back to the game's memory, and the drawing waits for the light on the car to be updated.
 namespace {
 std::atomic<bool> g_miniatura_disegno{false};
-std::atomic<int> g_miniatura_attesa{0};      // 0 niente, 1 da salvare
+std::atomic<int> g_miniatura_attesa{0};      // 0 nothing, 1 to be saved
 std::atomic<int> g_miniatura_battiti{0};
 std::atomic<int64_t> g_miniatura_fine_ms{0};
 std::jthread g_ricerca_fm4;
@@ -1121,7 +1120,7 @@ int64_t AdessoMs() {
 void ChiudiMiniatura(const char* motivo) {
   if (g_miniatura_attesa.exchange(0) == 1) {
     forza::readback_wait::Request(forza::readback_wait::Owner::kThumbnail, 0);
-    REXLOG_INFO("MINIATURA: {}", motivo);
+    REXLOG_INFO("THUMBNAIL: {}", motivo);
   }
 }
 void FileAperto(std::string_view percorso) {
@@ -1134,7 +1133,7 @@ void FileAperto(std::string_view percorso) {
     static std::set<std::string> visti;
     const std::lock_guard blocco(chiave);
     if (visti.size() < 3000 && visti.insert(p + (manca ? "|" : "")).second) {
-      REXLOG_INFO("FILE{}: {}", manca ? " MANCANTE" : "", p);
+      REXLOG_INFO("FILE{}: {}", manca ? " MISSING" : "", p);
     }
   }
   if (g_miniatura_disegno.load() || g_miniatura_attesa.load() != 1) return;
@@ -1146,7 +1145,7 @@ void Fm4ThumbnailRenderStart() {
   g_miniatura_disegno = true;
   g_miniatura_attesa = 1;
   forza::readback_wait::Request(forza::readback_wait::Owner::kThumbnail, forza::readback_wait::kAllPhysical);
-  REXLOG_INFO("MINIATURA: disegno iniziato");
+  REXLOG_INFO("THUMBNAIL: drawing started");
 }
 void Fm4ThumbnailSettle(PPCRegister& r3) {
   if (g_miniatura_battiti.fetch_add(1) < 12) r3.u64 = 0;
@@ -1154,28 +1153,28 @@ void Fm4ThumbnailSettle(PPCRegister& r3) {
 void Fm4ThumbnailRenderDone() {
   g_miniatura_fine_ms = AdessoMs();
   g_miniatura_disegno = false;
-  REXLOG_INFO("MINIATURA: disegno finito");
+  REXLOG_INFO("THUMBNAIL: drawing finished");
 }
 
-// Un giro del ciclo principale del gioco (r30 = millisecondi dal precedente).
+// One turn of the game's main loop (r30 = milliseconds since the last one).
 std::atomic<uint32_t> g_giri_fm4{0};
 void Fm4MainLoopStep(PPCRegister&, PPCRegister&) { g_giri_fm4.fetch_add(1, std::memory_order_relaxed); }
 
-// L'avvio salta l'avviso e i video degli studi (opzione disablesplashintro del gioco, come la versione PC).
-// Con il file con-video.txt accanto al gioco i video tornano.
+// The start skips the notice and the studio videos (the game's disablesplashintro option, as in the PC version).
+// With the file intro-videos.txt next to the game the videos are back.
 void Fm4SplashIntroOption(PPCRegister& r23) {
   std::error_code error;
-  const bool video = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "con-video.txt", error);
-  REXLOG_INFO("VIDEO INIZIALI: {}", video ? "accesi (con-video.txt)" : "saltati");
+  const bool video = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "intro-videos.txt", error);
+  REXLOG_INFO("INTRO VIDEOS: {}", video ? "on (intro-videos.txt)" : "skipped");
   if (!video) {
     *rex::system::kernel_state()->memory()->TranslateVirtual<uint8_t*>(r23.u32 + 0xB5C) = 1;
   }
 }
 
-// Passi annotati dal codice tradotto (vedi FM4NULL nello script).
+// Steps logged by the translated code (see FM4NULL in the script).
 extern "C" void fm4_dice(unsigned punto, unsigned r3, unsigned r30) {
   static std::atomic<int> righe{0};
-  if (righe++ < 400) REXLOG_INFO("PASSO {:08X} r3 {:08X} r30 {:08X}", punto, r3, r30);
+  if (righe++ < 400) REXLOG_INFO("STEP {:08X} r3 {:08X} r30 {:08X}", punto, r3, r30);
 }
 
 namespace {
@@ -1194,7 +1193,7 @@ class Fm4NxApp : public rex::ReXApp {
            "log_level = \"info\"\n"
            "log_to_file = true\n"
            "asset_pack_build = false\n"
-           // Valori con cui la versione PC di FM4 e' stata provata (src/built_in_defaults.cpp).
+           // Values the PC version of FM4 was tested with (src/built_in_defaults.cpp).
            "rtl_critical_section_pcr_thread = false\n"
            "guest_reservation_sections_unlocked = false\n"
            "xma_direct_decode = false\n"
@@ -1203,8 +1202,8 @@ class Fm4NxApp : public rex::ReXApp {
            "clear_memory_page_state = false\n"
            "wait_reg_mem_yield_us = 2000\n"
            "gpu_record_thread = true\n"
-           "input_xbox_layout = false\n"  // tasti per lettera: A di Switch = A del gioco
-           // Renderer di FH1 (drako3d).
+           "input_xbox_layout = false\n"  // buttons by letter: A on the Switch = A in the game
+           // FH1 renderer (drako3d).
            "fh1_renderer = \"deko3d\"\n"
            "fh1_limite_fps = \"60\"\n"
            "audio_switch_frames_in_queue = 16\n"
@@ -1226,54 +1225,54 @@ class Fm4NxApp : public rex::ReXApp {
   }
 
   void OnPreSetup(rex::RuntimeConfig& config) override {
-    // Con il file fsr.txt accanto al gioco: risoluzione 3D variabile (75-100 %) e ingrandimento FSR 1.
+    // With the file fsr.txt next to the game: variable 3D resolution (75-100 %) and FSR 1 upscaling.
     std::error_code errore_fsr;
     const bool fsr = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "fsr.txt", errore_fsr);
     if (fsr) {
       const bool ok = rex::cvar::SetFlagByName("fh1_dk_dr_ms", "15.5") && rex::cvar::SetFlagByName("fh1_dk_dr_min", "0.75") &&
                       rex::cvar::SetFlagByName("fh1_upscale", "fsr_lite") && rex::cvar::SetFlagByName("fh1_dk_dr", "true");
-      REXLOG_INFO("FSR: {}", ok ? "acceso (fsr.txt)" : "opzioni rifiutate");
+      REXLOG_INFO("FSR: {}", ok ? "on (fsr.txt)" : "options rejected");
     } else {
-      REXLOG_INFO("FSR: spento");
+      REXLOG_INFO("FSR: off");
     }
-    // Con il file prova-sicura.txt: niente scorciatoie su shader, costanti e geometria (piu lento, serve solo a capire).
-    if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "prova-sicura.txt", errore_fsr)) {
+    // With the file safe-mode.txt: no shortcuts on shaders, constants and geometry (slower, only for debugging).
+    if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "safe-mode.txt", errore_fsr)) {
       for (const char* nome : {"fh1_dk_vs_especializar", "fh1_dk_vs_especializar_entradas", "fh1_dk_vs_salidas",
                                "fh1_dk_vs_solo_posicion", "fh1_dk_enlace_parcial", "fh1_dk_constantes_sucias",
                                "fh1_dk_constantes_por_diferencias", "fh1_dk_geometria_muestreo",
                                "fh1_dk_geometria_anticipar", "gpu_depth1_tile_tape"}) {
         const bool ok = rex::cvar::SetFlagByName(nome, "false");
-        REXLOG_INFO("PROVA SICURA: {} {}", nome, ok ? "spenta" : "rifiutata");
+        REXLOG_INFO("SAFE MODE: {} {}", nome, ok ? "off" : "rejected");
       }
-      REXLOG_INFO("PROVA SICURA: shader {}", rex::cvar::SetFlagByName("fh1_cargas_por_bytes", "0"));
+      REXLOG_INFO("SAFE MODE: shader {}", rex::cvar::SetFlagByName("fh1_cargas_por_bytes", "0"));
     }
     if (fh1nx::Deko3dActivo()) {
       config.graphics = std::make_unique<fh1nx::Deko3dGraphicsSystem>();
-      REXLOG_INFO("grafica: renderer di FH1, versione FM4 41");
-      REXLOG_INFO("compilazione spinta: {}", FM4_SPINTA ? "si" : "no");
+      REXLOG_INFO("graphics: FH1 renderer, FM4 version 41");
+      REXLOG_INFO("link-time optimization: {}", FM4_SPINTA ? "yes" : "no");
     }
   }
 
-  // Ogni 5 secondi scrive nel log che l'app e' viva e a che punto e' ogni thread del gioco.
+  // Every 5 seconds logs that the app is alive and where each thread of the game is.
   void OnPostSetup() override {
     std::error_code errore_ricerca;
-    if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "prova-auto.txt", errore_ricerca)) {
+    if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "test-auto.txt", errore_ricerca)) {
       g_ricerca_fm4 = std::jthread([](std::stop_token stop) {
-        static constexpr const char* kNomi[10] = {"tutto acceso", "varianti shader", "uscite shader", "solo posizione",
-                                                  "collegamento parziale", "costanti", "shader riusati", "geometria a campione",
-                                                  "geometria in anticipo", "nastro comandi"};
+        static constexpr const char* kNomi[10] = {"all on", "shader variants", "shader outputs", "position only",
+                                                  "partial linking", "constants", "reused shaders", "sampled geometry",
+                                                  "geometry ahead", "command tape"};
         for (int giro = 0; !stop.stop_requested(); ++giro) {
           for (int passo = 0; passo < 10 && !stop.stop_requested(); ++passo) {
             rex::cvar::SetFlagByName("gpu_depth1_tile_tape", passo == 9 ? "false" : "true");
             g_prova_fm4 = passo;
-            REXLOG_INFO("RICERCA giro {} passo {}: {}{}", giro, passo, passo ? "spento " : "", kNomi[passo]);
+            REXLOG_INFO("SEARCH round {} step {}: {}{}", giro, passo, passo ? "off: " : "", kNomi[passo]);
             for (int k = 0; k < 60 && !stop.stop_requested(); ++k) std::this_thread::sleep_for(std::chrono::milliseconds(100));
           }
         }
       });
     }
-    if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "misura.txt", errore_ricerca)) {
-      REXLOG_INFO("MISURA: attiva (misura.txt)");
+    if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "measure.txt", errore_ricerca)) {
+      REXLOG_INFO("MEASURE: on (measure.txt)");
       misura_ = std::jthread([this](std::stop_token stop) { Misura(stop); });
     }
     rex::kernel::xboxkrnl::SetGuestFileOpenObserver([](std::string_view percorso) { FileAperto(percorso); });
@@ -1284,24 +1283,24 @@ class Fm4NxApp : public rex::ReXApp {
         }
         if (stop.stop_requested()) break;
         if (g_miniatura_attesa == 1 && !g_miniatura_disegno && AdessoMs() - g_miniatura_fine_ms > 15000) {
-          ChiudiMiniatura("mai salvata, chiusa dopo 15 secondi");
+          ChiudiMiniatura("never saved, closed after 15 seconds");
         }
         auto* kernel = runtime()->kernel_state();
         constexpr bool diagnosi = false;
         if (!kernel || !diagnosi) continue;
         auto threads = kernel->object_table()->GetObjectsByType<rex::system::XThread>();
-        REXLOG_INFO("VIVO {} s", seconds);
+        REXLOG_INFO("ALIVE {} s", seconds);
         std::set<uint32_t> visti;
         for (auto& thread : threads) {
           if (!thread->is_guest_thread() || !thread->is_running()) continue;
-          if (!visti.insert(thread->thread_id()).second) continue;  // lo stesso thread con due maniglie
+          if (!visti.insert(thread->thread_id()).second) continue;  // the same thread with two handles
           auto* state = thread->thread_state();
           auto* ctx = state ? state->context() : nullptr;
           if (!ctx) continue;
           const std::string catena = Catena(kernel, ctx->r1.u32);
-          REXLOG_INFO("VIVO   thread {:X} lr {:08X} catena{}", thread->thread_id(),
+          REXLOG_INFO("ALIVE   thread {:X} lr {:08X} chain{}", thread->thread_id(),
                       static_cast<uint32_t>(ctx->lr), catena);
-          // 8275B138: inserimento di un blocco libero nella memoria del gioco. Se la lista e' rovinata gira per sempre.
+          // 8275B138: insertion of a free block in the game's memory. If the list is damaged it loops forever.
           if (static_cast<uint32_t>(ctx->lr) == 0x8275B138) Lista(kernel, ctx);
         }
       }
@@ -1320,7 +1319,7 @@ class Fm4NxApp : public rex::ReXApp {
   }
 
  private:
-  // Risale la pila del gioco: ogni blocco punta al precedente, con l'indirizzo di ritorno 8 byte sotto.
+  // Walks up the game's stack: each frame points to the previous one, with the return address 8 bytes below.
   static std::string Catena(rex::system::KernelState* kernel, uint32_t sp) {
     std::string catena;
     for (int livello = 0; livello < 16 && sp >= 0x10000 && !(sp & 7); ++livello) {
@@ -1337,11 +1336,11 @@ class Fm4NxApp : public rex::ReXApp {
     return catena;
   }
 
-  // Con misura.txt: ogni 15 secondi cambia il ritmo del gioco e scrive quanto lavora ogni thread e in quali funzioni.
+  // With measure.txt: every 15 seconds changes the game's rate and logs how busy each thread is and in which functions.
   std::jthread misura_;
   void Misura(std::stop_token stop) {
     static constexpr const char* kRitmi[3] = {"0", "60", "240"};
-    static constexpr const char* kNomiRitmi[3] = {"120 (normale)", "60", "240"};
+    static constexpr const char* kNomiRitmi[3] = {"120 (normal)", "60", "240"};
     struct Conto {
       uint64_t tick = 0;
       std::map<uint32_t, uint32_t> foglia, dentro;
@@ -1402,7 +1401,7 @@ class Fm4NxApp : public rex::ReXApp {
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
       }
       const double secondi = double(armGetSystemTick() - inizio) / double(armGetSystemTickFreq());
-      REXLOG_INFO("MISURA ritmo {}: {:.1f} giri del gioco al secondo, in {:.1f} s", kNomiRitmi[r],
+      REXLOG_INFO("MEASURE rate {}: {:.1f} game turns per second, in {:.1f} s", kNomiRitmi[r],
                   double(g_giri_fm4.load() - giri) / secondi, secondi);
       std::vector<std::pair<double, rex::system::XThread*>> carico;
       for (auto& t : vivi) {
@@ -1413,7 +1412,7 @@ class Fm4NxApp : public rex::ReXApp {
       for (size_t i = 0; i < carico.size() && i < 12 && carico[i].first >= 1.0; ++i) {
         auto* t = carico[i].second;
         Conto& c = conti[t->thread_id()];
-        REXLOG_INFO("MISURA   thread {:X} '{}' {:.1f} % di un core, inizio {:08X}", t->thread_id(), t->name(), carico[i].first,
+        REXLOG_INFO("MEASURE   thread {:X} '{}' {:.1f} % of a core, start {:08X}", t->thread_id(), t->name(), carico[i].first,
                     t->creation_params() ? t->creation_params()->start_address : 0u);
         if (i >= 5 || !c.campioni) continue;
         const auto elenco = [&](const char* nome, const std::map<uint32_t, uint32_t>& m, size_t quanti) {
@@ -1426,15 +1425,15 @@ class Fm4NxApp : public rex::ReXApp {
             std::snprintf(testo, sizeof(testo), " %08X:%.1f", v[k].second, 100.0 * v[k].first / c.campioni);
             riga += testo;
           }
-          REXLOG_INFO("MISURA     {}{}", nome, riga);
+          REXLOG_INFO("MEASURE     {}{}", nome, riga);
         };
-        elenco("ora", c.foglia, 24);
-        elenco("dentro", c.dentro, 48);
+        elenco("now", c.foglia, 24);
+        elenco("inside", c.dentro, 48);
       }
     }
   }
 
-  // Tiene d'occhio il blocco che si e' rovinato nella prova precedente e annota chi c'e' quando cambia.
+  // Watches the block that was damaged in an earlier test and logs who is there when it changes.
   void Sorveglia(std::stop_token stop) {
     constexpr uint32_t kBlocco = 0x40690040;
     uint32_t prima[4] = {};
@@ -1450,11 +1449,11 @@ class Fm4NxApp : public rex::ReXApp {
       if (std::equal(ora, ora + 4, prima)) continue;
       std::copy(ora, ora + 4, prima);
       ++righe;
-      REXLOG_INFO("OCCHIO {:08X}: {:08X} {:08X} {:08X} {:08X}", kBlocco, ora[0], ora[1], ora[2], ora[3]);
+      REXLOG_INFO("WATCH {:08X}: {:08X} {:08X} {:08X} {:08X}", kBlocco, ora[0], ora[1], ora[2], ora[3]);
       if (ora[2] != 0 || ora[3] != 0 || (ora[0] >> 16) != 0) continue;
       Zeri(kernel, kBlocco + 8);
       for (uint32_t a = 0x40670000; a <= 0x40670030; a += 16) {
-        REXLOG_INFO("OCCHIO   {:08X}: {:08X} {:08X} {:08X} {:08X}", a, Leggi(kernel, a), Leggi(kernel, a + 4),
+        REXLOG_INFO("WATCH   {:08X}: {:08X} {:08X} {:08X} {:08X}", a, Leggi(kernel, a), Leggi(kernel, a + 4),
                     Leggi(kernel, a + 8), Leggi(kernel, a + 12));
       }
       auto threads = kernel->object_table()->GetObjectsByType<rex::system::XThread>();
@@ -1465,19 +1464,19 @@ class Fm4NxApp : public rex::ReXApp {
         auto* state = thread->thread_state();
         auto* ctx = state ? state->context() : nullptr;
         if (!ctx) continue;
-        REXLOG_INFO("OCCHIO   thread {:X} lr {:08X} r3 {:08X} r4 {:08X} r5 {:08X} catena{}", thread->thread_id(),
+        REXLOG_INFO("WATCH   thread {:X} lr {:08X} r3 {:08X} r4 {:08X} r5 {:08X} chain{}", thread->thread_id(),
                     static_cast<uint32_t>(ctx->lr), ctx->r3.u32, ctx->r4.u32, ctx->r5.u32,
                     Catena(kernel, ctx->r1.u32));
       }
     }
   }
 
-  // Quanto e' grande la zona di zeri attorno a un indirizzo.
+  // How large the area of zeros around an address is.
   static void Zeri(rex::system::KernelState* kernel, uint32_t indirizzo) {
     uint32_t inizio = indirizzo, fine = indirizzo;
     while (inizio > indirizzo - 0x100000 && Leggibile(kernel, inizio - 4) && Leggi(kernel, inizio - 4) == 0) inizio -= 4;
     while (fine < indirizzo + 0x100000 && Leggibile(kernel, fine) && Leggi(kernel, fine) == 0) fine += 4;
-    REXLOG_INFO("VIVO     zeri da {:08X} a {:08X} ({:X} byte)", inizio, fine, fine - inizio);
+    REXLOG_INFO("ALIVE     zeros from {:08X} to {:08X} ({:X} bytes)", inizio, fine, fine - inizio);
   }
 
   static bool Leggibile(rex::system::KernelState* kernel, uint32_t indirizzo) {
@@ -1488,28 +1487,28 @@ class Fm4NxApp : public rex::ReXApp {
            (protezione & rex::memory::kMemoryProtectRead);
   }
 
-  // Percorre la lista dei blocchi liberi grandi (testa a heap+384) e dice dove non torna.
+  // Walks the list of the large free blocks (head at heap+384) and says where it goes wrong.
   static void Lista(rex::system::KernelState* kernel, const PPCContext* ctx) {
-    REXLOG_INFO("VIVO     r3 {:08X} r4 {:08X} r5 {:X} r9 {:08X} r10 {:X} r11 {:08X}", ctx->r3.u32,
+    REXLOG_INFO("ALIVE     r3 {:08X} r4 {:08X} r5 {:X} r9 {:08X} r10 {:X} r11 {:08X}", ctx->r3.u32,
                 ctx->r4.u32, ctx->r5.u32, ctx->r9.u32, ctx->r10.u32, ctx->r11.u32);
     const uint32_t testa = ctx->r3.u32 + 384;
     if (!Leggibile(kernel, testa)) return;
     std::set<uint32_t> nodi;
     uint32_t prima = testa;
     uint32_t nodo = Leggi(kernel, testa);
-    const char* esito = "torna alla testa (lista a posto)";
+    const char* esito = "back to the head (list is fine)";
     while (nodo != testa) {
-      if (!Leggibile(kernel, nodo) || !Leggibile(kernel, nodo - 8)) { esito = "indirizzo non valido"; break; }
-      if (!nodi.insert(nodo).second) { esito = "cerchio senza la testa"; break; }
-      if (nodi.size() > 20000) { esito = "troppi nodi"; break; }
+      if (!Leggibile(kernel, nodo) || !Leggibile(kernel, nodo - 8)) { esito = "invalid address"; break; }
+      if (!nodi.insert(nodo).second) { esito = "loop without the head"; break; }
+      if (nodi.size() > 20000) { esito = "too many nodes"; break; }
       prima = nodo;
       nodo = Leggi(kernel, nodo);
     }
-    REXLOG_INFO("VIVO     lista: {} nodi, ultimo buono {:08X}, poi {:08X}: {}", nodi.size(), prima, nodo, esito);
+    REXLOG_INFO("ALIVE     list: {} nodes, last good {:08X}, then {:08X}: {}", nodi.size(), prima, nodo, esito);
     if (nodo != testa && Leggibile(kernel, prima - 8)) {
       Zeri(kernel, prima);
       for (int i = -8; i < 24; i += 8) {
-        REXLOG_INFO("VIVO     {:08X}: {:08X} {:08X}", prima + i, Leggi(kernel, prima + i), Leggi(kernel, prima + i + 4));
+        REXLOG_INFO("ALIVE     {:08X}: {:08X} {:08X}", prima + i, Leggi(kernel, prima + i), Leggi(kernel, prima + i + 4));
       }
     }
   }
@@ -1551,8 +1550,8 @@ const bool g_registered = [] {
 MODS
 cat > "$app/switch2/hook_vuoti.py" <<'PY'
 #!/usr/bin/env python3
-"""Scrive versioni vuote degli hook che il codice tradotto chiama. Un hook vuoto (o che
-restituisce false) lascia il gioco com'era sulla Xbox 360."""
+"""Writes empty versions of the hooks that the translated code calls and that do not exist here. An empty hook returns
+what leaves the game as it was on the Xbox 360."""
 import pathlib
 import re
 import sys
@@ -1562,19 +1561,19 @@ pattern = re.compile(r'^\s*extern (bool|void) (\w+)\((.*?)\);', re.M)
 for path in sorted(pathlib.Path(sys.argv[1], 'default').glob('*.cpp')):
     for kind, name, args in pattern.findall(path.read_text(encoding='utf-8', errors='replace')):
         found[name] = (kind, args)
-if not found.pop('Fm4SplashIntroOption', None):  # scritto in main.cpp
-    print('ATTENZIONE: il codice tradotto non chiama Fm4SplashIntroOption')
-for mio in ('Fm4ThumbnailRenderStart', 'Fm4ThumbnailSettle', 'Fm4ThumbnailRenderDone', 'Fm4MainLoopStep'):  # scritti in main.cpp
-    print(mio, 'collegato' if found.pop(mio, None) else 'ATTENZIONE: non chiamato')
+if not found.pop('Fm4SplashIntroOption', None):  # written in main.cpp
+    print('WARNING: the translated code does not call Fm4SplashIntroOption')
+for mio in ('Fm4ThumbnailRenderStart', 'Fm4ThumbnailSettle', 'Fm4ThumbnailRenderDone', 'Fm4MainLoopStep'):  # written in main.cpp
+    print(mio, 'linked' if found.pop(mio, None) else 'WARNING: not called')
 out = ['#include "fm4_static_recomp_init.h"', '']
 for name, (kind, args) in sorted(found.items()):
-    args = re.sub(r'(&\s*)\w+', r'\1', args)  # senza i nomi: niente avvisi
+    args = re.sub(r'(&\s*)\w+', r'\1', args)  # without the names: no warnings
     out.append(f'{kind} {name}({args}) {{' + (' return false; ' if kind == 'bool' else '') + '}')
 pathlib.Path(sys.argv[2]).write_text('\n'.join(out) + '\n', encoding='utf-8')
 print(f'{len(found)} empty hooks')
 PY
 
-# Icona di hbmenu: 256x256. Se nei Download c'e' my-icon.jpg o my-icon.png usa quella.
+# The hbmenu icon: 256x256. If my-icon.jpg or my-icon.png is next to build.sh, that one is used.
 base64 -d > "$icona.nuova" <<'ICONA_FINE'
 /9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsK
 CwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQU
@@ -1793,8 +1792,8 @@ done
 if cmp -s "$icona.nuova" "$icona"; then rm -f "$icona.nuova"; else mv "$icona.nuova" "$icona"; fi
 echo "Compiling the NRO... log: $log"
 fine() {
-  grep -E -A6 "error:|CMake Error|undefined reference|multiple definition|ld returned|Killed|out of memory|memory exhausted|signal 9" "$log" | head -400 > "$base/errori-nro.txt" || true
-  echo "ERROR. See $base/errori-nro.txt and $log."
+  grep -E -A6 "error:|CMake Error|undefined reference|multiple definition|ld returned|Killed|out of memory|memory exhausted|signal 9" "$log" | head -400 > "$base/errors-nro.txt" || true
+  echo "ERROR. See $base/errors-nro.txt and $log."
   if grep -qiE "Killed|signal 9|out of memory|virtual memory exhausted" "$log"; then echo "Out of memory ($memoria GB): try FM4_JOBS=2, or FM4_LTO=0."; fi
   tail -15 "$log"
   exit 1
@@ -1807,11 +1806,11 @@ cmake -G Ninja -S "$app/switch2" -B "$uscita" -DFM4_GEN="$gen" -DFM4_LTO="$spint
   -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DDEVKITPRO="$DEVKITPRO" -DREXSDK_DIR="$sdk" \
   -DICONA="$icona" -DFH1SRC="$fh1src" -DDRAKO_INC="$drako_inc" -DDRAKO_LIB="$drako_lib" -DUAM2RT="$uam2" -DPython3_EXECUTABLE="$(command -v python3)" -DPYTHON_EXECUTABLE="$(command -v python3)" > "$log" 2>&1 || fine
 cmake --build "$uscita" --target fm4nx -j "$FM4_JOBS" -- -k 0 >> "$log" 2>&1 || fine
-pacco="$app/pacco/switch/fm4-nx"
+pacco="$app/package/switch/fm4-nx"
 mkdir -p "$pacco/game_root"
 nro="$(find "$uscita" -name fm4nx.nro -print -quit)"
 cp "$nro" "$pacco/"
 for f in deko3d_glsl.bin fh1_shaders.nfsspv; do
   [ -f "$pacco/$f" ] || echo "WARNING: missing $pacco/$f (run: ./build.sh shaders)"
 done
-if grep -q "versione FM4 41" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
+if grep -q "FM4 version 41" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
