@@ -207,6 +207,23 @@ mkdir -p "$app/switch2/dk"
 python3 -I - "$fh1src/app/src/fh1_dk_graphics.cpp" "$app/switch2/dk/fh1_dk_graphics.cpp" <<'PY' || { echo "Cannot prepare the renderer"; exit 1; }
 import pathlib, sys
 s = pathlib.Path(sys.argv[1]).read_text()
+g = '  destinos_->RampaGamma(rampa);\n  rampa_actual_ = rampa;\n'
+assert s.count(g) == 1
+s = s.replace(g, """  static const bool come_pc = [] {  // the starting curve stays, as on the PC: it does not lift the blacks. game-brightness.txt: the game's own
+    std::error_code error;
+    const bool si = !std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "game-brightness.txt", error);
+    REXLOG_INFO("BRIGHTNESS: {}", si ? "as on the PC" : "the game's (game-brightness.txt)");
+    return si;
+  }();
+  if (!come_pc || rampa[0][0] == 0) destinos_->RampaGamma(rampa);
+  rampa_actual_ = rampa;
+""")
+g = '#include <rex/cvar.h>\n'
+assert s.count(g) >= 1
+s = s.replace(g, g + '#include <filesystem>\n#include <rex/filesystem.h>\n', 1)
+g = '  if (rampas_enviadas_++ < 6) {\n'
+assert s.count(g) == 1
+s = s.replace(g, '  if (++rampas_enviadas_ < 6 || (rampas_enviadas_ % 8 == 0 && rampas_enviadas_ < 800)) {\n')
 a = 'void Deko3dCommandProcessor::VigilarPalabra(const char* tras, uint32_t detalle) {\n'
 assert s.count(a) == 1
 s = s.replace(a, a + '  return;  // FM4: a Forza Horizon address\n')
@@ -569,7 +586,7 @@ scrivi('fh1_dk_destinos.cpp', [
      '          if (hecho_3d || volcado_motor) {\n            if (ancho == 512 && alto == 512) ++generacion_resueltas_;\n            if (!resuelta->escrita) {\n'),
     # 14. The light map computed here.
     ('constexpr const char* kFsCopiaEstirada = R"(#version 460\n',
-     '// FM4: the map of the light on the cars, computed from the six cube faces (as the game does).\nconstexpr const char* kFsMappaFm4 = R"(#version 460\nlayout(binding = 1) uniform samplerCube cubo;\nlayout(std140, binding = 0) uniform Copia {\n  ivec4 desplazamiento;\n  vec4 escala;\n} copia;\nlayout(location = 0) out vec4 color;\nvoid main() {\n  const float alto = float(copia.desplazamiento.z);\n  const int n = clamp(2 * (384 / copia.desplazamiento.z), 1, 16);\n  const int m = copia.desplazamiento.z == 128 || copia.desplazamiento.z == 384 ? 1 : n;\n  vec3 somma = vec3(0.0);\n  for (int j = 0; j < m; ++j) {\n    for (int i = 0; i < m; ++i) {\n      const vec2 p = floor(gl_FragCoord.xy) + (vec2(i, j) + 0.5) / float(m);\n      const float th = 3.14159265 * p.y / alto;\n      const float ph = 6.28318531 * fract(p.x / (2.0 * alto)) - 3.14159265;\n      const vec3 dir = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));\n      const vec4 t = textureLod(cubo, dir, 0.0);\n      if (t.y > 0.0) {\n        const float y = exp2((t.z * 255.0 + t.w - 127.0) * 0.5);\n        const float z = y / t.y;\n        const float x = t.x * z;\n        const vec3 rgb = vec3(6.0014 * x - 1.3320 * y + 0.3008 * z, -2.7008 * x + 3.1029 * y - 1.0882 * z,\n                              -1.7996 * x - 5.7721 * y + 5.6268 * z);\n        const bool guasto = rgb.r > 4.0 * (y + 0.05) || rgb.b > 4.0 * (y + 0.05) || rgb.g < 0.0;  // impossible color: the brightness is kept\n        somma += clamp(guasto ? vec3(y) : rgb, vec3(0.0), vec3(256.0));\n      }\n    }\n  }\n  color = vec4(somma / float(m * m), 1.0) * copia.escala;\n}\n)";\nDkShader g_fs_mappa_fm4{};\nbool g_fs_mappa_fm4_valido = false;\nImagenDk g_cubo_fm4;\nuint32_t g_cara_fm4 = 0;\nconstexpr const char* kFsCopiaEstirada = R"(#version 460\n'),
+     '// FM4: the map of the light on the cars, computed from the six cube faces (as the game does).\nconstexpr const char* kFsMappaFm4 = R"(#version 460\nlayout(binding = 1) uniform samplerCube cubo;\nlayout(std140, binding = 0) uniform Copia {\n  ivec4 desplazamiento;\n  vec4 escala;\n} copia;\nlayout(location = 0) out vec4 color;\nvoid main() {\n  const float alto = float(copia.desplazamiento.z);\n  const int n = clamp(2 * (384 / copia.desplazamiento.z), 1, 16);\n  const int m = copia.desplazamiento.z == 128 || copia.desplazamiento.z == 384 ? 1 : n;\n  vec3 somma = vec3(0.0);\n  for (int j = 0; j < m; ++j) {\n    for (int i = 0; i < m; ++i) {\n      const vec2 p = floor(gl_FragCoord.xy) + (vec2(i, j) + 0.5) / float(m);\n      const float th = 3.14159265 * p.y / alto;\n      const float ph = 6.28318531 * fract(p.x / (2.0 * alto)) - 3.14159265;\n      const vec3 dir = vec3(sin(th) * cos(ph), cos(th), sin(th) * sin(ph));\n      const vec4 t = textureLod(cubo, dir, 0.0);\n      if (t.y > 0.0) {\n        const float y = exp2((t.z * 255.0 + t.w - 127.0) * 0.5);\n        const float z = y / t.y;\n        const float x = t.x * z;\n        const vec3 rgb = vec3(6.0014 * x - 1.3320 * y + 0.3008 * z, -2.7008 * x + 3.1029 * y - 1.0882 * z,\n                              -1.7996 * x - 5.7721 * y + 5.6268 * z);\n        const bool guasto = rgb.r > 4.0 * (y + 0.05) || rgb.b > 4.0 * (y + 0.05) || rgb.g < 0.0;  // impossible color: the brightness is kept\n        somma += clamp(guasto ? vec3(y) : rgb, vec3(0.0), vec3(256.0));\n      }\n    }\n  }\n  color = vec4(somma / float(m * m), 1.0) * copia.escala;\n}\n)";\nDkShader g_fs_mappa_fm4{};\nbool g_fs_mappa_fm4_valido = false;\nImagenDk g_cubo_fm4;\nconstexpr const char* kFsCopiaEstirada = R"(#version 460\n'),
     ('  const deko::Compilador::Resultado z = compilador_.Compilar(false, kFsCopiaProfundidad);\n',
      '  const deko::Compilador::Resultado mappa_fm4 = compilador_.Compilar(false, kFsMappaFm4);\n  g_fs_mappa_fm4_valido = mappa_fm4.ok && nucleo_.CargarShader(g_fs_mappa_fm4, mappa_fm4.dksh, "FM4 light map");\n  REXLOG_INFO("MAP: shader {} {}", g_fs_mappa_fm4_valido, mappa_fm4.log);\n  const deko::Compilador::Resultado z = compilador_.Compilar(false, kFsCopiaProfundidad);\n'),
     ('            if (ancho == 512 && alto == 512) ++generacion_resueltas_;\n',
@@ -731,6 +748,99 @@ scrivi('fh1_dk_destinos.cpp', [
     # 16. The small copies: the console always copies in blocks of 8; the extra rows must be cut, not squashed.
     ('                           (pedido_ancho * 4 >= cabe_ancho * 5 || pedido_alto * 4 >= cabe_alto * 5);\n',
      '                           ((pedido_ancho * 4 >= cabe_ancho * 5 && pedido_ancho >= cabe_ancho + 8) ||\n                            (pedido_alto * 4 >= cabe_alto * 5 && pedido_alto >= cabe_alto + 8));  // FM4: less than 8 is only rounding\n'),
+    # 18. 1080p when docked: FH1's dynamic resolution can only go below 1280x720; here it starts from 1920x1080
+    #     and steps down to 1280x720 when the GPU cannot keep 60 frames a second.
+    ('float RenderDk::EscalaDeClase(uint32_t pitch, uint32_t muestras) const {\n',
+     '// The highest resolution: one and a half times (1920x1080) or twice (2560x1440) when docked, the size of the game in handheld.\n'
+     'static float TettoFm4() {\n'
+     '  return appletGetOperationMode() == AppletOperationMode_Console ? float(g_righe_fm4.load(std::memory_order_relaxed)) / 720.0f : 1.0f;\n'
+     '}\n\n'
+     'float RenderDk::EscalaDeClase(uint32_t pitch, uint32_t muestras) const {\n'),
+    ('#include <unistd.h>  // fsync\n', '#include <unistd.h>  // fsync\n#include <switch.h>\n'),
+    # FM4 also uses targets 1360-1440 wide to compose the liveries: those stay as they are.
+    ('muestras <= 1 && pitch >= 1280 && pitch < 1600) ? escala_dr_', 'muestras <= 1 && pitch == 1280) ? escala_dr_'),
+    ('  if (dr_escalas_[0] == 0.0f || minimo != dr_minimo_) {\n    dr_minimo_ = minimo;\n    dr_pasos_ = fh1::dr::PasosDe(minimo, dr_escalas_.data());\n',
+     '  static float tetto_fm4 = 1.0f;\n'
+     '  static bool al_tetto_fm4 = false;\n'
+     '  static uint64_t oltre_da_fm4 = 0;\n'
+     '  if (g_righe_fm4.load(std::memory_order_relaxed) > 720 && fotograma_ % 30 == 0) {\n'
+     '    if (const float t = activo ? TettoFm4() : 1.0f; t != tetto_fm4) {\n'
+     '      tetto_fm4 = t;\n'
+     '      al_tetto_fm4 = true;\n'
+     '      dr_escalas_[0] = 0.0f;\n'
+     '      REXLOG_INFO("RESOLUTION: {}, from {} rows down", t > 1.0f ? "docked" : "handheld", int(720.0f * t + 0.5f));\n'
+     '    }\n'
+     '  }\n'
+     '  if (dr_escalas_[0] == 0.0f || minimo != dr_minimo_) {\n    dr_minimo_ = minimo;\n'
+     '    uint32_t sopra_fm4 = 0;\n'
+     '    if (tetto_fm4 > 1.0f) {\n'
+     '      for (const float e : {2.0f, 1.75f, 1.5f, 1.375f, 1.25f, 1.125f}) {\n'
+     '        if (e <= tetto_fm4) dr_escalas_[sopra_fm4++] = e;\n'
+     '      }\n'
+     '    }\n'
+     '    std::array<float, fh1::dr::kMaxPasos> base_fm4{};\n'
+     '    const uint32_t n_fm4 = fh1::dr::PasosDe(minimo, base_fm4.data());\n'
+     '    dr_pasos_ = sopra_fm4;\n'
+     '    for (uint32_t k = 0; k < n_fm4 && dr_pasos_ < fh1::dr::kMaxPasos; ++k) dr_escalas_[dr_pasos_++] = base_fm4[k];\n'),
+    ('  if (fh1::dr::BajoElPiso(escala_dr_, minimo)) {\n',
+     '  if (al_tetto_fm4) {  // docked or undocked: straight to the highest resolution of that mode\n'
+     '    cambiar(0, "dock");\n'
+     '    al_tetto_fm4 = escala_dr_ != dr_escalas_[0];\n'
+     '    if (!al_tetto_fm4) dr_ultimo_fue_bajada_ = false;\n'
+     '    return;\n'
+     '  }\n'
+     '  if (fh1::dr::BajoElPiso(escala_dr_, minimo)) {\n'),
+    ('  fh1::dr::Entrada e;\n  e.gpu_ms = dr_gpu_ms_;\n',
+     '  if (tetto_fm4 > 1.0f) {\n'
+     '    // The rule for 60 frames a second (the one of FH1 is for 30). Down if the GPU is over 15.2 ms for half a\n'
+     '    // second and it is the limit; up one step when the one above fits with room to spare.\n'
+     '    const auto previsto = [&](uint32_t p) {\n'
+     '      const double r = double(dr_escalas_[p]) / double(escala_dr_);\n'
+     '      return dr_gpu_ms_ * (0.3 + 0.7 * r * r);\n'
+     '    };\n'
+     '    const double dal_cambio = double(ahora - dr_ultimo_cambio_ns_) / 1e9;\n'
+     '    if (ahora - dr_informe_ns_ >= 10\'000\'000\'000ull) {\n'
+     '      dr_informe_ns_ = ahora;\n'
+     '      REXLOG_INFO("RESOLUTION: {}x{}, GPU {:.1f} ms, frame {:.1f} ms", int(1280.0f * escala_dr_ + 0.5f),\n'
+     '                  int(720.0f * escala_dr_ + 0.5f), dr_gpu_ms_, dr_cuadro_ms_);\n'
+     '    }\n'
+     '    const bool oltre = dr_gpu_ms_ > 15.2 && dr_gpu_ms_ > dr_cuadro_ms_ - 3.0;\n'
+     '    if (!oltre) {\n'
+     '      oltre_da_fm4 = 0;\n'
+     '    } else if (!oltre_da_fm4) {\n'
+     '      oltre_da_fm4 = ahora;\n'
+     '    }\n'
+     '    if (oltre && dr_paso_ + 1 < dr_pasos_) {\n'
+     '      dr_encaja_desde_ns_ = 0;\n'
+     '      if (dal_cambio >= 2.0 && ahora - oltre_da_fm4 >= 500\'000\'000ull) {\n'
+     '        uint32_t p = dr_paso_ + 1;\n'
+     '        while (p + 1 < dr_pasos_ && previsto(p) > 14.0) ++p;\n'
+     '        oltre_da_fm4 = 0;\n'
+     '        cambiar(p, "over the budget");\n'
+     '      }\n'
+     '    } else if (dr_paso_ > 0 && previsto(dr_paso_ - 1) <= 13.0) {\n'
+     '      if (!dr_encaja_desde_ns_) {\n'
+     '        dr_encaja_desde_ns_ = ahora;\n'
+     '      } else if (ahora - dr_encaja_desde_ns_ >= 1\'000\'000\'000ull &&\n'
+     '                 dal_cambio >= (dr_ultimo_fue_bajada_ ? std::min(dr_espera_subir_s_, 60.0) : 8.0)) {\n'
+     '        cambiar(dr_paso_ - 1, "fits again");\n'
+     '      }\n'
+     '    } else {\n'
+     '      dr_encaja_desde_ns_ = 0;\n'
+     '    }\n'
+     '    return;\n'
+     '  }\n'
+     '  fh1::dr::Entrada e;\n  e.gpu_ms = dr_gpu_ms_;\n'),
+    # At the screen's resolution the output copies texel for texel, without scaling or sharpening.
+    ('  const bool exacta = ancho_salida == ancho && alto_salida == alto && origen.escala == 1.0f;\n',
+     '  const bool exacta = ancho_salida == origen.H(ancho) && alto_salida == origen.H(alto);\n'),
+    # From 1440 rows the picture is shrunk: no extra sharpening, which would bring the jagged edges back.
+    ('      (!exacta && !fxaa && !usa_fsr)\n', '      (!exacta && !fxaa && !usa_fsr && origen.H(alto) < alto_salida)\n'),
+    # 17. The car pictures (768x288): every copy completely written to the game's memory is counted.
+    ('\nnamespace fh1::nativo {\n', '\nstd::atomic<int> g_righe_fm4{720};  // rows when docked: 720, 1080 or 1440 (chosen by main.cpp)\nstd::atomic<uint32_t> g_foto_scritte_fm4{0};\nstd::atomic<uint32_t> g_cara_fm4{0};  // the last cube face drawn in this scene\n\nnamespace fh1::nativo {\n'),
+    ('  if (++lecturas_sincronas_ <= 16) {\n    REXLOG_INFO("[deko3d] sync color read-back #{}',
+     '  if (pitch_destino == 768 && alto_destino == 288) g_foto_scritte_fm4.fetch_add(1, std::memory_order_release);\n'
+     '  if (++lecturas_sincronas_ <= 16) {\n    REXLOG_INFO("[deko3d] sync color read-back #{}'),
     ('constexpr uint32_t kBytesLecturaRanura = 256u << 10;',
      'constexpr uint32_t kBytesLecturaRanura = 1024u << 10;'),
     ('  const uint32_t copy_h = std::min(alto, rect.height);\n',
@@ -801,6 +911,52 @@ for a, b in (
     ('      // The emulation\'s copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy\n',
      '      // FM4: the mip levels too (asphalt, paint): the game copies them one by one after the base. Without them, far surfaces look grainy.\n      if (!unidimensional && ajuste + resuelta->sesgo == 0 && !resuelta->comprimido && resuelta->escala == 1.0f &&\n          resuelta->ancho == (f[2] & 0x1FFF) + 1 && resuelta->alto == ((f[2] >> 13) & 0x1FFF) + 1 && (f[5] >> 12) != 0 &&\n          ((f[4] >> 6) & 0xF) != 0 && ((f[4] >> 2) & 0xF) == 0 && resuelta == TexturaResuelta(base_phys)) {\n        const uint32_t w0 = resuelta->ancho, h0 = resuelta->alto;\n        const auto it_base = resueltas_.find(base_phys);\n        const uint32_t fg = it_base != resueltas_.end() ? it_base->second.formato_guest : 6;\n        const uint32_t byte = fg == 26 || fg == 32 || fg == 37 ? 8 : fg == 2 ? 1 : fg == 10 || fg == 24 || fg == 30 || fg == 4 ? 2 : 4;\n        uint32_t ultimo = std::min({(f[4] >> 6) & 0xFu, Log2Suelo(std::max(w0, h0)), 11u});\n        if ((f[5] >> 11) & 0x1) ultimo = std::min(ultimo, std::max(NivelEmpaquetado(w0, h0), 1u) - 1u);\n        std::array<const ImagenDk*, 12> livelli{};\n        livelli[0] = resuelta;\n        uint32_t n = 1, dir = ((f[5] >> 12) & 0x1FFFF) << 12;\n        const auto quando = [&](uint32_t d) -> uint64_t {\n          const auto it = resueltas_.find(d);\n          return it == resueltas_.end() || it->second.fotograma_resolucion == UINT64_MAX ? 0 : it->second.fotograma_resolucion;\n        };\n        if (quando(base_phys) + 2 > fotograma_) ultimo = 0;  // just rewritten: only the base\n        for (uint32_t k = 1; k <= ultimo; ++k) {\n          const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n          const ImagenDk* m = TexturaResuelta(dir & 0x1FFFFFFF);\n          if (!m || m->profundidad || m->comprimido || m->formato != resuelta->formato || m->escala != 1.0f || m->ancho < w ||\n              m->alto < h || m->ancho > ((w + 31) & ~31u) || m->alto > ((h + 31) & ~31u) ||\n              quando(base_phys) > quando(dir & 0x1FFFFFFF) + 1) {\n            break;\n          }\n          livelli[k] = m;\n          n = k + 1;\n          dir += (((std::max(std::bit_ceil(w0) >> k, 1u) + 31) & ~31u) * ((std::max(std::bit_ceil(h0) >> k, 1u) + 31) & ~31u) * byte +\n                  4095) & ~4095u;\n        }\n        if (n > 1) {\n          struct Catena { ImagenDk imagen; std::array<uint64_t, 12> versioni{}; uint64_t uso = 0; };\n          static std::unordered_map<uint32_t, Catena> catene;\n          if (catene.size() >= 96 && !catene.count(base_phys)) {\n            for (auto it = catene.begin(); it != catene.end();) {\n              if (it->second.uso + 300 < fotograma_) {\n                if (it->second.imagen.viva) DestruirImagen(it->second.imagen);\n                it = catene.erase(it);\n              } else {\n                ++it;\n              }\n            }\n          }\n          if (catene.size() < 256 || catene.count(base_phys)) {\n            Catena& c = catene[base_phys];\n            c.uso = fotograma_;\n            if (c.imagen.viva && (c.imagen.ancho != w0 || c.imagen.alto != h0 || c.imagen.formato != resuelta->formato ||\n                                  c.imagen.niveles != n)) {\n              DestruirImagen(c.imagen);\n              c.imagen = ImagenDk{};\n              c.versioni = {};\n            }\n            if (!c.imagen.viva) {\n              CrearImagen(c.imagen, DkImageType_2D, resuelta->formato, w0, h0, 1, n,\n                          DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine, "FM4 mip chain");\n              static uint32_t righe = 0;\n              if (righe++ < 60) {\n                REXLOG_INFO("LEVELS {:08X} {}x{} format {}: {} levels of {}, created {}", base_phys, w0, h0, fg, n, ultimo + 1,\n                            c.imagen.viva);\n              }\n            }\n            if (c.imagen.viva) {\n              bool sporca = false;\n              for (uint32_t k = 0; k < n; ++k) sporca |= c.versioni[k] != livelli[k]->version + 1;\n              if (sporca) {\n                AsegurarTrabajo();\n                DkCmdBuf cmd = nucleo_.comandos();\n                DesactivarTiledCache(true);\n                pase_admite_tiled_cache_ = false;\n                const bool tenia_pase = g_.pase_valido;\n                const uint32_t cat_previa = categoria_pase_;\n                MarcarGpu(kGpuCopias);\n                AntesDeTransferir();\n                for (uint32_t k = 0; k < n; ++k) {\n                  if (c.versioni[k] == livelli[k]->version + 1) continue;\n                  c.versioni[k] = livelli[k]->version + 1;\n                  const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n                  DkImageView da, verso;\n                  dkImageViewDefaults(&da, &livelli[k]->imagen);\n                  dkImageViewDefaults(&verso, &c.imagen.imagen);\n                  verso.mipLevelOffset = uint8_t(k);\n                  verso.mipLevelCount = 1;\n                  const DkImageRect r = {0, 0, 0, w, h, 1};\n                  dkCmdBufCopyImage(cmd, &da, &r, &verso, &r, 0);\n                  MarcarTransferencia(7, livelli[k], &c.imagen, w, h);\n                }\n                trabajo_3d_sin_barrera_ = false;\n                rop_sin_barrera_ = false;\n                copia3d_pendiente_ = false;\n                n_copias_cadena_ = 0;\n                Escribio(c.imagen);\n                OlvidarEstado();\n                copia_epoca_enlazada_ = copia_epoca_;\n                if (tenia_pase) MarcarGpu(cat_previa);\n              }\n              prueba(true);\n              return VistaDe(c.imagen, swizzle, resuelta->intercambio_rb ? kSwizzleBGRA : kSwizzleRGBA);\n            }\n          }\n        }\n      }\n      // The emulation\'s copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy\n'),
     ('#include <rex/cvar.h>\n', '#include <rex/cvar.h>\n#include <rex/filesystem.h>\n'),
+    # Black tires: a one-channel texture (DXT5A) stored with gamma. The GPU does not convert it in that format and the
+    # black came out gray: it is unpacked here, with the Xbox 360's curve. The fourth channel is left as it is.
+    ('constexpr uint16_t kSwizzleRGGG = ', 'constexpr uint16_t kSwizzleRRRG = 1 << 9;\nconstexpr uint16_t kSwizzleRGGG = '),
+    ('enum class ConvCpu : uint8_t { Ninguna, Dxt3a, ', 'enum class ConvCpu : uint8_t { Ninguna, Dxt5aGamma, Dxt3a, '),
+    ('  } else if (es_uncomp_entero) {\n    bool todos_cero = true',
+     '  } else if (formato == 59 && signos[0] == 3 && signos[3] != 3 && ajuste_mem == 0) {\n'
+     '    conv_cpu = ConvCpu::Dxt5aGamma;\n'
+     '    tf_host = {DkImageFormat_RG16_Unorm, 1, 4, 0, kSwizzleRRRG};\n'
+     '    static uint32_t gamma_fm4 = 0;\n'
+     '    if (gamma_fm4++ == 0) REXLOG_INFO("TIRE: one-channel gamma textures converted");\n'
+     '  } else if (es_uncomp_entero) {\n    bool todos_cero = true'),
+    ('    case ConvCpu::Dxt3a:\n      temporal_conv_.resize(bytes_datos_host);\n',
+     '    case ConvCpu::Dxt5aGamma:\n'
+     '      temporal_conv_.assign(bytes_datos_host, 0);\n'
+     '      for (uint32_t n = 0; n < img.niveles; ++n) {\n'
+     '        const uint32_t w = std::max(img.ancho >> n, 1u), h = std::max(img.alto >> n, 1u), bx = (w + 3) / 4;\n'
+     '        for (uint32_t c = 0; c < num_capas; ++c) {\n'
+     '          const uint8_t* b = temporal_.data() + desplazamiento_nivel[n] + bytes_capa_nivel[n] * c;\n'
+     '          uint8_t* const d = temporal_conv_.data() + desplazamiento_host[n] + bytes_capa_host[n] * c;\n'
+     '          for (uint32_t y = 0; y < h; y += 4) {\n'
+     '            for (uint32_t x = 0; x < bx * 4; x += 4, b += 8) {\n'
+     '              float v[8] = {float(b[0]), float(b[1])};\n'
+     '              const bool otto = b[0] > b[1];\n'
+     '              for (int k = 2; k < 8; ++k) {\n'
+     '                v[k] = otto ? (v[0] * float(8 - k) + v[1] * float(k - 1)) / 7.0f\n'
+     '                       : k < 6 ? (v[0] * float(6 - k) + v[1] * float(k - 1)) / 5.0f : k == 6 ? 0.0f : 255.0f;\n'
+     '              }\n'
+     '              uint16_t t[8][2];\n'
+     '              for (int k = 0; k < 8; ++k) {\n'
+     '                t[k][0] = uint16_t(std::clamp(XenosGammaALineal(v[k] / 255.0f), 0.0f, 1.0f) * 65535.0f + 0.5f);\n'
+     '                t[k][1] = uint16_t(v[k] * 257.0f + 0.5f);\n'
+     '              }\n'
+     '              uint64_t bit = 0;\n'
+     '              std::memcpy(&bit, b + 2, 6);\n'
+     '              for (uint32_t j = 0; j < 4; ++j) {\n'
+     '                for (uint32_t i = 0; i < 4; ++i, bit >>= 3) {\n'
+     '                  if (x + i < w && y + j < h) std::memcpy(d + (size_t(y + j) * w + x + i) * 4, t[bit & 7], 4);\n'
+     '                }\n'
+     '              }\n'
+     '            }\n'
+     '          }\n'
+     '        }\n'
+     '      }\n'
+     '      datos_subida = temporal_conv_.data();\n'
+     '      break;\n'
+     '    case ConvCpu::Dxt3a:\n      temporal_conv_.resize(bytes_datos_host);\n'),
     ('        niveles = s + 1;\n      }\n',
      '        niveles = s + 1;\n      }\n      // FM4: new faces with the mip levels of an earlier picture: only the faces are used.\n      if (ancho == 512 && alto == 512 && niveles > 1) {\n        const auto quando = [&](uint64_t indirizzo) -> uint64_t {\n          const auto it = resueltas_.find(uint32_t(indirizzo & 0x1FFFFFFF));\n          return it == resueltas_.end() || it->second.fotograma_resolucion == UINT64_MAX ? 0 : it->second.fotograma_resolucion;\n        };\n        uint64_t facce = UINT64_MAX, ridotti = 0;\n        for (uint32_t c = 0; c < 6; ++c) {\n          facce = std::min(facce, quando(dir_base + c * zancada_cara));\n          ridotti = std::max(ridotti, quando(dir_mips + regiones[1].desplazamiento + c * regiones[1].zancada));\n        }\n        if (facce > ridotti + 1) {\n          niveles = 1;\n          static uint32_t righe = 0;\n          static uint64_t ultima = 0;\n          if (ultima != facce && righe++ < 40) {\n            REXLOG_INFO("CUBE {:08X}: faces of frame {}, mip levels of {}: dropped", base, facce, ridotti);\n          }\n          ultima = facce;\n        }\n      }\n'),
     ('for (uint32_t s = 0; refrescar && s < niveles; ++s) {',
@@ -1060,7 +1216,7 @@ if(FM4_LTO)
     target_link_options(fm4nx PRIVATE "-flto=${FM4_LTO_JOBS}" -flto-partition=balanced -O3 -fno-strict-aliasing
         -ffp-contract=off -mearly-ra=none -mno-outline-atomics)
 endif()
-rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.41" ICON "${ICONA}")
+rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.47" ICON "${ICONA}")
 CMAKE
 cat > "$app/switch2/main.cpp" <<'MAINCPP'
 // FM4 for Switch 2: starts the game and writes the log.
@@ -1105,6 +1261,9 @@ extern "C" uint32_t RexSwitchHandleFor(pthread_t thread);  // SDK, src/core/thre
 #include <cctype>
 
 extern std::atomic<int> g_prova_fm4;
+extern std::atomic<int> g_righe_fm4;  // fh1_dk_destinos.cpp
+extern std::atomic<uint32_t> g_foto_scritte_fm4;  // fh1_dk_destinos.cpp
+extern std::atomic<uint32_t> g_cara_fm4;
 
 // Car thumbnails, as in the PC version (src/game_hooks.cpp): from the start of the drawing to the save, every copy
 // goes back to the game's memory, and the drawing waits for the light on the car to be updated.
@@ -1112,6 +1271,7 @@ namespace {
 std::atomic<bool> g_miniatura_disegno{false};
 std::atomic<int> g_miniatura_attesa{0};      // 0 nothing, 1 to be saved
 std::atomic<int> g_miniatura_battiti{0};
+std::atomic<uint32_t> g_miniatura_scritte{0};
 std::atomic<int64_t> g_miniatura_fine_ms{0};
 std::jthread g_ricerca_fm4;
 int64_t AdessoMs() {
@@ -1126,6 +1286,9 @@ void ChiudiMiniatura(const char* motivo) {
 void FileAperto(std::string_view percorso) {
   std::string p(percorso);
   for (char& c : p) c = char(std::tolower(static_cast<unsigned char>(c)));
+  // A new scene: the light on the car is no longer computed from the surroundings of the previous one (blue tires and rims in the
+  // pictures and in the paint room). If the scene draws its own, the new faces turn it on again; if not, its file is used.
+  if (p.ends_with(".pvs") && g_cara_fm4.exchange(0)) REXLOG_INFO("LIGHT: new scene, previous surroundings forgotten");
   if (p.find("\\audio\\") == std::string::npos && p.find("\\shaders\\") == std::string::npos) {
     auto* kernel = rex::system::kernel_state();
     const bool manca = kernel && kernel->file_system() && !kernel->file_system()->ResolvePath(percorso);
@@ -1149,8 +1312,17 @@ void Fm4ThumbnailRenderStart() {
 }
 void Fm4ThumbnailSettle(PPCRegister& r3) {
   if (g_miniatura_battiti.fetch_add(1) < 12) r3.u64 = 0;
+  if (r3.u32) g_miniatura_scritte = g_foto_scritte_fm4.load(std::memory_order_acquire);
 }
 void Fm4ThumbnailRenderDone() {
+  // The game takes the picture as ready as soon as it asks for it, but the copy lands a few milliseconds later: read at once, the
+  // lower part was missing. Here it waits until the picture is completely written.
+  const int64_t inizio = AdessoMs();
+  while (g_foto_scritte_fm4.load(std::memory_order_acquire) == g_miniatura_scritte.load() && AdessoMs() - inizio < 1500) {
+    std::this_thread::sleep_for(std::chrono::microseconds(500));
+  }
+  REXLOG_INFO("THUMBNAIL: picture {} after {} ms", g_foto_scritte_fm4.load() != g_miniatura_scritte.load() ? "written" : "NOT written",
+              AdessoMs() - inizio);
   g_miniatura_fine_ms = AdessoMs();
   g_miniatura_disegno = false;
   REXLOG_INFO("THUMBNAIL: drawing finished");
@@ -1158,14 +1330,43 @@ void Fm4ThumbnailRenderDone() {
 
 // One turn of the game's main loop (r30 = milliseconds since the last one).
 std::atomic<uint32_t> g_giri_fm4{0};
-void Fm4MainLoopStep(PPCRegister&, PPCRegister&) { g_giri_fm4.fetch_add(1, std::memory_order_relaxed); }
+namespace {
+std::atomic<uint32_t> g_ms_showroom{0}, g_ms_menu{0};
+}  // namespace
+void Fm4MainLoopStep(PPCRegister& r30, PPCRegister&) {
+  g_giri_fm4.fetch_add(1, std::memory_order_relaxed);
+  g_ms_showroom.fetch_add(r30.u32, std::memory_order_relaxed);
+  g_ms_menu.fetch_add(r30.u32, std::memory_order_relaxed);
+}
 
-// The start skips the notice and the studio videos (the game's disablesplashintro option, as in the PC version).
-// With the file intro-videos.txt next to the game the videos are back.
+// The showroom, photo mode, Autovista and the pre-race screen ask for every second frame (30 fps): here all of them (60), as in the
+// PC version. With the file scenes-30.txt next to the game the Xbox 360 pace stays.
+void Fm4PresentInterval(PPCRegister& r4) {
+  static const bool piene = [] {
+    std::error_code error;
+    const bool lente = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "scenes-30.txt", error);
+    REXLOG_INFO("SCENES: {}", lente ? "at 30 (scenes-30.txt)" : "at 60");
+    return !lente;
+  }();
+  static std::atomic<uint32_t> ultimo{0};
+  if (ultimo.exchange(r4.u32, std::memory_order_relaxed) != r4.u32) REXLOG_INFO("SCENES: the game asks for interval {}", r4.u32);
+  if (piene && r4.u32 > 1) r4.u64 = 1;
+}
+// The showroom camera and the menu animations moved by a fixed 1/60 s each turn: now by the real time,
+// so their speed is right even when the frames are not 60.
+void Fm4ShowroomCameraStep(PPCRegister& f1) {
+  f1.f64 = std::min(g_ms_showroom.exchange(0, std::memory_order_relaxed), 100u) / 1000.0;
+}
+void Fm4UiSceneStep(PPCRegister& f31) {
+  f31.f64 = std::min(g_ms_menu.exchange(0, std::memory_order_relaxed), 100u) / 1000.0;
+}
+
+// With the file no-intro-videos.txt next to the game the start skips the notice and the studio videos (the game option
+// disablesplashintro, as in the PC version).
 void Fm4SplashIntroOption(PPCRegister& r23) {
   std::error_code error;
-  const bool video = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "intro-videos.txt", error);
-  REXLOG_INFO("INTRO VIDEOS: {}", video ? "on (intro-videos.txt)" : "skipped");
+  const bool video = !std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-intro-videos.txt", error);
+  REXLOG_INFO("INTRO VIDEOS: {}", video ? "on" : "skipped (no-intro-videos.txt)");
   if (!video) {
     *rex::system::kernel_state()->memory()->TranslateVirtual<uint8_t*>(r23.u32 + 0xB5C) = 1;
   }
@@ -1228,6 +1429,17 @@ class Fm4NxApp : public rex::ReXApp {
     // With the file fsr.txt next to the game: variable 3D resolution (75-100 %) and FSR 1 upscaling.
     std::error_code errore_fsr;
     const bool fsr = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "fsr.txt", errore_fsr);
+    // With the file no-smaa.txt: no anti-aliasing.
+    if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-smaa.txt", errore_fsr)) {
+      REXLOG_INFO("SMAA: {}", rex::cvar::SetFlagByName("fh1_antialiasing", "off") ? "off (no-smaa.txt)" : "option refused");
+    }
+    // Docked: 1920x1080 instead of 1280x720, going down by itself if needed. With 720p.txt it stays 1280x720, with 1440p.txt it is drawn
+    // at 2560x1440 and shrunk. In handheld always 1280x720.
+    const auto c_e = [&](const char* nome) { return std::filesystem::exists(rex::filesystem::GetExecutableFolder() / nome, errore_fsr); };
+    int righe = c_e("720p.txt") ? 720 : c_e("1440p.txt") ? 1440 : 1080;
+    if (righe > 720 && !(rex::cvar::SetFlagByName("fh1_dk_dr_min", "1.0") && rex::cvar::SetFlagByName("fh1_dk_dr", "true"))) righe = 720;
+    g_righe_fm4 = righe;
+    REXLOG_INFO("RESOLUTION: {} rows when docked", righe);
     if (fsr) {
       const bool ok = rex::cvar::SetFlagByName("fh1_dk_dr_ms", "15.5") && rex::cvar::SetFlagByName("fh1_dk_dr_min", "0.75") &&
                       rex::cvar::SetFlagByName("fh1_upscale", "fsr_lite") && rex::cvar::SetFlagByName("fh1_dk_dr", "true");
@@ -1248,8 +1460,12 @@ class Fm4NxApp : public rex::ReXApp {
     }
     if (fh1nx::Deko3dActivo()) {
       config.graphics = std::make_unique<fh1nx::Deko3dGraphicsSystem>();
-      REXLOG_INFO("graphics: FH1 renderer, FM4 version 41");
+      REXLOG_INFO("graphics: FH1 renderer, FM4 version 47");
       REXLOG_INFO("link-time optimization: {}", FM4_SPINTA ? "yes" : "no");
+      if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-log.txt", errore_fsr)) {
+        REXLOG_INFO("LOG: only errors from here on (no-log.txt)");
+        rex::cvar::SetFlagByName("log_level", "error");
+      }
     }
   }
 
@@ -1563,7 +1779,8 @@ for path in sorted(pathlib.Path(sys.argv[1], 'default').glob('*.cpp')):
         found[name] = (kind, args)
 if not found.pop('Fm4SplashIntroOption', None):  # written in main.cpp
     print('WARNING: the translated code does not call Fm4SplashIntroOption')
-for mio in ('Fm4ThumbnailRenderStart', 'Fm4ThumbnailSettle', 'Fm4ThumbnailRenderDone', 'Fm4MainLoopStep'):  # written in main.cpp
+for mio in ('Fm4ThumbnailRenderStart', 'Fm4ThumbnailSettle', 'Fm4ThumbnailRenderDone', 'Fm4MainLoopStep',
+            'Fm4PresentInterval', 'Fm4ShowroomCameraStep', 'Fm4UiSceneStep'):  # written in main.cpp
     print(mio, 'linked' if found.pop(mio, None) else 'WARNING: not called')
 out = ['#include "fm4_static_recomp_init.h"', '']
 for name, (kind, args) in sorted(found.items()):
@@ -1813,4 +2030,4 @@ cp "$nro" "$pacco/"
 for f in deko3d_glsl.bin fh1_shaders.nfsspv; do
   [ -f "$pacco/$f" ] || echo "WARNING: missing $pacco/$f (run: ./build.sh shaders)"
 done
-if grep -q "FM4 version 41" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
+if grep -q "FM4 version 47" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
