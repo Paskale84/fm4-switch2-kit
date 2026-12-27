@@ -11,8 +11,15 @@ translated code, `deko3d_glsl.bin` and `fh1_shaders.nfsspv` contain its shaders.
 
 ## State
 
-The game boots, with picture, sound, controls, career and the Disc 2 cars. Measured in version 41, handheld, in one race on the
-Alps track with about ten cars: about 38 fps at the crowded start, then mostly 50-60 (the limit is 60). Menus run at about 60. The intro videos are skipped (see "Options").
+The game boots, with picture, sound, controls, career and the Disc 2 cars. The limit is 60 fps. Measured in one race each on
+the Alps track, twelve cars:
+
+| Mode | 3D resolution | Speed |
+| --- | --- | --- |
+| Docked (version 46) | 1920x1080, going down by itself if the GPU cannot keep up | 53-58 fps at the crowded start, then mostly 60, with dips to about 52 |
+| Handheld (version 41) | 1280x720 | about 38 fps at the crowded start, then mostly 50-60 |
+
+Menus run at about 60. The showroom and photo mode run at up to 60 instead of the console's 30.
 
 This kit is a cleaned-up copy of the scripts used on one PC. **The whole chain has not been run from zero on a second PC
 yet**: if a step fails, please report its log.
@@ -128,8 +135,14 @@ Empty text files next to `fm4nx.nro`:
 
 | File | Effect |
 | --- | --- |
+| `720p.txt` | docked: 1280x720 instead of 1920x1080 |
+| `1440p.txt` | docked, experimental: drawn at up to 2560x1440 and shrunk to 1080p (smoother thin lines, more GPU work) |
+| `game-brightness.txt` | the game's own brightness curve, which lifts the blacks after loading the profile (without it: dark blacks, as in the PC version) |
+| `no-smaa.txt` | turns off the anti-aliasing (SMAA) |
 | `fsr.txt` | variable 3D resolution (75-100 %) upscaled with FSR 1 |
-| `intro-videos.txt` | shows the intro screens and videos again |
+| `no-intro-videos.txt` | skips the intro screens and videos |
+| `scenes-30.txt` | showroom, photo mode, Autovista and pre-race screen at 30 fps, as on the Xbox 360 |
+| `no-log.txt` | writes only errors to the log |
 | `no-shadow.txt` | hides the shadow under the car |
 | `safe-mode.txt` | turns off the renderer's shortcuts (slower, only to look into graphics problems) |
 
