@@ -653,7 +653,7 @@ scrivi('fh1_dk_destinos.cpp', [
     # 5. The brightness limit of the Xbox's 7e3 targets (31.875; alpha 0-1; no NaN), applied to the copy.
     ('constexpr const char* kFsCopiaColor = R"(#version 460\n', 'static float g_limite_fm4 = 0.0f;\nstatic bool g_foto_fm4 = false;\nconstexpr const char* kFsCopiaColor = R"(#version 460\n'),
     ('  color = texelFetch(origen, ivec2(gl_FragCoord.xy) + copia.desplazamiento.xy, 0) * copia.escala;\n',
-     '  vec4 c = texelFetch(origen, ivec2(gl_FragCoord.xy) + copia.desplazamiento.xy, 0);\n'
+     '  vec4 c = texelFetch(origen, max(ivec2(gl_FragCoord.xy) + copia.desplazamiento.xy, ivec2(copia.borde.xy)), 0);\n'
      '  if (copia.desplazamiento.w > 0) {  // FM4 pictures of the surroundings\n'
      '    if (any(isnan(c)) || any(isinf(c)) || max(max(abs(c.r), abs(c.g)), abs(c.b)) >= 64.0 ||\n'
      '        (c.r >= 8.0 && c.b >= 8.0 && c.g < c.r * 0.05)) {\n'
@@ -836,6 +836,30 @@ scrivi('fh1_dk_destinos.cpp', [
      '  const bool exacta = ancho_salida == origen.H(ancho) && alto_salida == origen.H(alto);\n'),
     # From 1440 rows the picture is shrunk: no extra sharpening, which would bring the jagged edges back.
     ('      (!exacta && !fxaa && !usa_fsr)\n', '      (!exacta && !fxaa && !usa_fsr && origen.H(alto) < alto_salida)\n'),
+    # 19. The white line on the left: the game draws some full-screen rectangles half a pixel off. At 1280x720 it cannot be
+    #     seen, at 1920x1080 the half pixel is almost a whole one and the first column (or row) keeps its old content. In the
+    #     copies that edge is filled with the pixel next to it, and the final picture is always copied instead of swapped.
+    ('  ivec4 desplazamiento;\n  vec4 escala;\n} copia;\nlayout(location = 0) out vec4 color;\nvoid main() {\n  vec4 c = texelFetch(origen, max(',
+     '  ivec4 desplazamiento;\n  vec4 escala;\n  vec4 borde;\n} copia;\nlayout(location = 0) out vec4 color;\nvoid main() {\n  vec4 c = texelFetch(origen, max('),
+    ('  const float escalas[4] = {escala, escala, escala, escala};\n  if (estirada) {\n',
+     '  const float escalas[4] = {escala, escala, escala, escala};\n'
+     '  const bool riempi_fm4 = origen.escala > 1.0f && !z && !fs && !ms;\n'
+     '  const float borde_fm4[4] = {riempi_fm4 && x0 == 0 && dx == 0 ? 1.0f : 0.0f, riempi_fm4 && y0 == 0 && dy == 0 ? 1.0f : 0.0f, 0.0f, 0.0f};\n'
+     '  if (estirada) {\n'),
+    ('        (float(sx_h) + 0.5f) * inv_w,\n        (float(sy_h) + 0.5f) * inv_h,\n',
+     '        (float(sx_h) + 0.5f + borde_fm4[0]) * inv_w,\n        (float(sy_h) + 0.5f + borde_fm4[1]) * inv_h,\n'),
+    ('    std::memcpy(static_cast<uint8_t*>(ubo.cpu) + sizeof(desplazamiento), escalas, sizeof(escalas));\n  }\n',
+     '    std::memcpy(static_cast<uint8_t*>(ubo.cpu) + sizeof(desplazamiento), escalas, sizeof(escalas));\n'
+     '    std::memcpy(static_cast<uint8_t*>(ubo.cpu) + sizeof(desplazamiento) + sizeof(escalas), borde_fm4, sizeof(borde_fm4));\n  }\n'),
+    # The other two copies that use the same shader (cube faces): no edge.
+    ('  const deko::Subida ubo = Reservar(32, DK_UNIFORM_BUF_ALIGNMENT);\n  if (!ubo) {\n    return false;\n', '  const deko::Subida ubo = Reservar(48, DK_UNIFORM_BUF_ALIGNMENT);\n  if (!ubo) {\n    return false;\n'),
+    ('  const deko::Subida ubo = Reservar(32, DK_UNIFORM_BUF_ALIGNMENT);\n  if (!ubo) {\n    return;\n', '  const deko::Subida ubo = Reservar(48, DK_UNIFORM_BUF_ALIGNMENT);\n  if (!ubo) {\n    return;\n'),
+    ('  const float esc[4] = {escala, escala, escala, escala};\n', '  const float esc[8] = {escala, escala, escala, escala};\n'),
+    ('  const float esc[4] = {1.0f, 1.0f, 1.0f, 1.0f};\n', '  const float esc[8] = {1.0f, 1.0f, 1.0f, 1.0f};\n'),
+    ('ubo.gpu, 32);\n\n  for (uint32_t idx', 'ubo.gpu, 48);\n\n  for (uint32_t idx'),
+    ('ubo.gpu, 32);\n  const DkImageView vista_dst', 'ubo.gpu, 48);\n  const DkImageView vista_dst'),
+    ('const bool puede_intercambiar = g_limite_fm4 == 0.0f && sin_copia',
+     'const bool puede_intercambiar = g_limite_fm4 == 0.0f && !(es_frontal && destino_render->escala > 1.0f) && sin_copia'),
     # 17. The car pictures (768x288): every copy completely written to the game's memory is counted.
     ('\nnamespace fh1::nativo {\n', '\nstd::atomic<int> g_righe_fm4{720};  // rows when docked: 720, 1080 or 1440 (chosen by main.cpp)\nstd::atomic<uint32_t> g_foto_scritte_fm4{0};\nstd::atomic<uint32_t> g_cara_fm4{0};  // the last cube face drawn in this scene\n\nnamespace fh1::nativo {\n'),
     ('  if (++lecturas_sincronas_ <= 16) {\n    REXLOG_INFO("[deko3d] sync color read-back #{}',
@@ -1216,7 +1240,7 @@ if(FM4_LTO)
     target_link_options(fm4nx PRIVATE "-flto=${FM4_LTO_JOBS}" -flto-partition=balanced -O3 -fno-strict-aliasing
         -ffp-contract=off -mearly-ra=none -mno-outline-atomics)
 endif()
-rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.47" ICON "${ICONA}")
+rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.48" ICON "${ICONA}")
 CMAKE
 cat > "$app/switch2/main.cpp" <<'MAINCPP'
 // FM4 for Switch 2: starts the game and writes the log.
@@ -1460,7 +1484,7 @@ class Fm4NxApp : public rex::ReXApp {
     }
     if (fh1nx::Deko3dActivo()) {
       config.graphics = std::make_unique<fh1nx::Deko3dGraphicsSystem>();
-      REXLOG_INFO("graphics: FH1 renderer, FM4 version 47");
+      REXLOG_INFO("graphics: FH1 renderer, FM4 version 48");
       REXLOG_INFO("link-time optimization: {}", FM4_SPINTA ? "yes" : "no");
       if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-log.txt", errore_fsr)) {
         REXLOG_INFO("LOG: only errors from here on (no-log.txt)");
@@ -2030,4 +2054,4 @@ cp "$nro" "$pacco/"
 for f in deko3d_glsl.bin fh1_shaders.nfsspv; do
   [ -f "$pacco/$f" ] || echo "WARNING: missing $pacco/$f (run: ./build.sh shaders)"
 done
-if grep -q "FM4 version 47" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
+if grep -q "FM4 version 48" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
