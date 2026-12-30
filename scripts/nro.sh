@@ -107,7 +107,7 @@ PY
 # The game code translated with the optimizations that the Forza Horizon port uses and that were off for FM4.
 immagine="$(sed -n 's/^set(FM4_CODE_IMAGE "\(.*\)")$/\1/p' "$app/.local/generated/code-image.cmake")"
 vecchio="$app/.local/generated/$immagine"
-gen="$app/.local/gen41"
+gen="$app/.local/gen49"
 nuovo="$gen/$immagine"
 rexglue="$sdk/out/linux-amd64/Release/rexglue"
 [ -n "$immagine" ] && [ -f "$vecchio/fm4_manifest.toml" ] || { echo "Translation settings missing: $vecchio/fm4_manifest.toml"; exit 1; }
@@ -122,12 +122,21 @@ if [ ! -f "$gen/fatto" ]; then
 import bisect, pathlib, re, sys
 vecchio, nuovo = map(pathlib.Path, sys.argv[1:3])
 CALDI = """8238C6B8 8238C73C 8230FE64 82B951E8 82B56440 82B3E610 82B5E270 82B5CD00 82BA3F90 8238F490 82B403AC 82B3FC50 822E587C 822B97E0 82B400E8 82873B24 82B8BF38 82AF3B90 82310E80 826E0C80 8233F210 823074BC 822EA1B8 826EBB94 8230FD04 8233D730 8230FE48 8234A848 82B8BD30 8230B2A0 826EBB88 826EBB7C 8231013C 822F70A8 82B47E64 8233A9B0 82311500 828EF928 822FFC24 828B6B50 826E8360 82B47D28 8230AFEC 8230C4E0 82309438 8230D970 826E83D8 82AEF12C 8230A65C 82B58C98 8230BAB8 82310120 82AEFE88 828EDB9C 82309F9C 8230AA30 82309ECC 8230A594 8230A730 8230BE10 823476C8 82971260 8230ACE8 828B3078 82B58B90 8230A02C 82346DC0 82347170 82C873E0 823040FC 823340E0 82362DAC 8230C40C 82311EB4 823445A8 823126A8 82B564EC 82B5E2A4 8233EE94 8233D9A4 822FB4EC 822A59E8 82343700 82938298 82309DE4 8234C890 82857560 82AA305C 8233CD98 8230C360 822FA17C 82A6EE6C 8233E698 822C4760 8230A128 8234CBA8 8233CC00 822FC9E8 822CF3F8 8299AA20 822FCD30 8230FF70 8233F030 8233F588 82335FC8 82367434 82758F64 8233F038 822FE678 8230FA48 82310538 8233CD58 822A92D0 822D51F4 82339EA0 822F4850 822F4ED0 8233DA34 822FD5C0 822FB9D4 8234CDBC 82873B10 82309140 822FC324 8233DD38 8233E038 828F0C70 82B400D8 82B8EDD8 82B57AA0 822FE748 823101C4 82AEF384 8233D6EC 828EE54C 8234388C 822D6F04 82B3FC90 822FD124 822FB2F0 82338AC4 82B93B00 82300960 822F1B38 8230A948 82361894 822E9A28 82AF1460 822D2BD0 82AF14C8 82307208 828690E0 823001A8 82309A6C 8233F338 8233F880 82B47FD4 82350B20 82C55074 822D2A60 82AF3AE8 82AF1478 822FBAE8 822CF570 822FECF8 822E187C 822E6C70 822DAE90 829204F4 8230B9D4 822FB258 8230D784 8230D340 8230D5BC 82757810 822C4900 82354430 826CD9C8 828207B0 8295D2EC 82361820 82340548 82B92340 822E70AC 822E7414 822D29B0 822EB774 823427AC 822C4C90 822FD330 8233C3F8 822E3BD8 8230FE74 82360080 822FCFF4 822FBBC4 82C81C28 82B5ECC0 822F0F34 822FB1A0 822FBABC 826E1D5C 822FD398 822FC130 82C8817C 822C4CE0 822D94DC 8233FC00 82336670 82C8799C 82C87068 8233DDF4 8236248C 823348D0 8236630C 822F49AC 8234F980 822FC958 822E3BB0 82C87FD8 82B5ED14 822EFAC8 8233A2AC 82338E30 82361878 823674C8 8233CE90 82765AD0 8295D1D0 8296F144 82757818 82AA1E60 82AA2618 82359CC0 822B5C2C 822B5BFC 82AA21C4 82955890 822B5B70 8295DB54 82359C18 823582D0 82C87F7C"""
-inizi = set()
+# Measured during crashes.
+CALDI += """ 82318178 822B0820 82310820 8230B878 823180C8 8230AF38 823108D0 823168F0 8230AE90 82312E04 82335ED0 823165AC 82312B9C 82312A2C 82ACE908 82334DF0 823073BC 822A9188 822D7784 8233DF0C 82312DD8 823175CC 822F0E40 82343610 828EDB7C 82338A90 822A8FE8"""
+caldi = {int(a, 16) for a in CALDI.split()}
+inizi, chiamate = set(), set()
 for f in (vecchio / 'default').glob('*.cpp'):
-    inizi.update(int(a, 16) for a in re.findall(r'^DEFINE_REX_FUNC\(sub_([0-9A-F]{8})\)', f.read_text(errors='replace'), re.M))
+    testo = f.read_text(errors='replace')
+    inizi.update(int(a, 16) for a in re.findall(r'^DEFINE_REX_FUNC\(sub_([0-9A-F]{8})\)', testo, re.M))
+    # The measure records the return address: when the function called there does the work, only its caller shows.
+    # So the function called at every measured point is added too.
+    for r, a in re.findall(r'ctx\.lr = 0x([0-9A-F]{8});\s*(?://[^\n]*\s*)*(?:__imp__)?sub_([0-9A-F]{8})\(ctx, base\);', testo):
+        if int(r, 16) in caldi:
+            chiamate.add(int(a, 16))
 inizi = sorted(inizi)
 assert len(inizi) > 10000, len(inizi)
-funzioni = sorted({inizi[bisect.bisect_right(inizi, int(a, 16)) - 1] for a in CALDI.split()})
+funzioni = sorted({inizi[bisect.bisect_right(inizi, a) - 1] for a in caldi} | (chiamate & set(inizi)))
 lista = '[' + ', '.join(f'0x{a:08X}' for a in funzioni) + ']'
 t = (vecchio / 'analysis' / 'main-xex.toml').read_text(encoding='utf-8')
 m = re.search(r'^includes = \[.*\]\n', t, re.M)
@@ -148,11 +157,11 @@ div_inline = true
 dcbt_prefetch = true
 """ + f'register_locals_functions = {lista}\nfixed_fp_mode_functions = {lista}\n\n'
 (nuovo / 'analysis' / 'main-xex.toml').write_text(t[:m.end()] + opzioni + t[m.end():], encoding='utf-8')
-print(f'{len(funzioni)} hot functions of {len(inizi)}')
+print(f'{len(funzioni)} hot functions of {len(inizi)} ({len(chiamate)} called at the measured points)')
 PY
-  if ! "$rexglue" --log-level info --log-file "$base/fm4-codegen41.log" codegen "$nuovo/fm4_manifest.toml" > "$base/fm4-codegen41.out" 2>&1; then
-    { tail -60 "$base/fm4-codegen41.out"; tail -60 "$base/fm4-codegen41.log"; } > "$base/errors-nro.txt" 2>/dev/null || true
-      echo "ERROR in the translation. See $base/errors-nro.txt."; tail -15 "$base/fm4-codegen41.out"; exit 1
+  if ! "$rexglue" --log-level info --log-file "$base/fm4-codegen49.log" codegen "$nuovo/fm4_manifest.toml" > "$base/fm4-codegen49.out" 2>&1; then
+    { tail -60 "$base/fm4-codegen49.out"; tail -60 "$base/fm4-codegen49.log"; } > "$base/errors-nro.txt" 2>/dev/null || true
+      echo "ERROR in the translation. See $base/errors-nro.txt."; tail -15 "$base/fm4-codegen49.out"; exit 1
   fi
   for d in default speech xmedia; do
     [ -f "$nuovo/$d/sources.cmake" ] || { echo "ERROR: the translation did not create $nuovo/$d"; exit 1; }
@@ -1240,7 +1249,7 @@ if(FM4_LTO)
     target_link_options(fm4nx PRIVATE "-flto=${FM4_LTO_JOBS}" -flto-partition=balanced -O3 -fno-strict-aliasing
         -ffp-contract=off -mearly-ra=none -mno-outline-atomics)
 endif()
-rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.48" ICON "${ICONA}")
+rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.49" ICON "${ICONA}")
 CMAKE
 cat > "$app/switch2/main.cpp" <<'MAINCPP'
 // FM4 for Switch 2: starts the game and writes the log.
@@ -1484,7 +1493,7 @@ class Fm4NxApp : public rex::ReXApp {
     }
     if (fh1nx::Deko3dActivo()) {
       config.graphics = std::make_unique<fh1nx::Deko3dGraphicsSystem>();
-      REXLOG_INFO("graphics: FH1 renderer, FM4 version 48");
+      REXLOG_INFO("graphics: FH1 renderer, FM4 version 49");
       REXLOG_INFO("link-time optimization: {}", FM4_SPINTA ? "yes" : "no");
       if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-log.txt", errore_fsr)) {
         REXLOG_INFO("LOG: only errors from here on (no-log.txt)");
@@ -2046,6 +2055,8 @@ echo "Link-time optimization: $spinta"
 cmake -G Ninja -S "$app/switch2" -B "$uscita" -DFM4_GEN="$gen" -DFM4_LTO="$spinta" -DFM4_LTO_JOBS="$lavori" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DDEVKITPRO="$DEVKITPRO" -DREXSDK_DIR="$sdk" \
   -DICONA="$icona" -DFH1SRC="$fh1src" -DDRAKO_INC="$drako_inc" -DDRAKO_LIB="$drako_lib" -DUAM2RT="$uam2" -DPython3_EXECUTABLE="$(command -v python3)" -DPYTHON_EXECUTABLE="$(command -v python3)" > "$log" 2>&1 || fine
+# The compiled pieces of the previous translation are no longer needed and take space.
+ninja -C "$uscita" -t cleandead >> "$log" 2>&1 || true
 cmake --build "$uscita" --target fm4nx -j "$FM4_JOBS" -- -k 0 >> "$log" 2>&1 || fine
 pacco="$app/package/switch/fm4-nx"
 mkdir -p "$pacco/game_root"
@@ -2054,4 +2065,4 @@ cp "$nro" "$pacco/"
 for f in deko3d_glsl.bin fh1_shaders.nfsspv; do
   [ -f "$pacco/$f" ] || echo "WARNING: missing $pacco/$f (run: ./build.sh shaders)"
 done
-if grep -q "FM4 version 48" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
+if grep -q "FM4 version 49" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
