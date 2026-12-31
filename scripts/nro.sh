@@ -1249,7 +1249,7 @@ if(FM4_LTO)
     target_link_options(fm4nx PRIVATE "-flto=${FM4_LTO_JOBS}" -flto-partition=balanced -O3 -fno-strict-aliasing
         -ffp-contract=off -mearly-ra=none -mno-outline-atomics)
 endif()
-rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.49" ICON "${ICONA}")
+rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.50" ICON "${ICONA}")
 CMAKE
 cat > "$app/switch2/main.cpp" <<'MAINCPP'
 // FM4 for Switch 2: starts the game and writes the log.
@@ -1436,6 +1436,9 @@ class Fm4NxApp : public rex::ReXApp {
            "clear_memory_page_state = false\n"
            "wait_reg_mem_yield_us = 2000\n"
            "gpu_record_thread = true\n"
+           // While a track loads, seven threads of the game keep all six cores busy. At the same priority the threads that draw
+           // (824608D0, 823F44D8) and play the audio hardly ran: the picture froze and the sound crackled. They go first.
+           "switch_guest_priority_entries = \"824608D0:39,823F44D8:3A,826EDFA8:38,82C532E0:38,823992E0:38,827A3520:38,828B9BF0:38\"\n"
            "input_xbox_layout = false\n"  // buttons by letter: A on the Switch = A in the game
            // FH1 renderer (drako3d).
            "fh1_renderer = \"deko3d\"\n"
@@ -1493,7 +1496,7 @@ class Fm4NxApp : public rex::ReXApp {
     }
     if (fh1nx::Deko3dActivo()) {
       config.graphics = std::make_unique<fh1nx::Deko3dGraphicsSystem>();
-      REXLOG_INFO("graphics: FH1 renderer, FM4 version 49");
+      REXLOG_INFO("graphics: FH1 renderer, FM4 version 50");
       REXLOG_INFO("link-time optimization: {}", FM4_SPINTA ? "yes" : "no");
       if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-log.txt", errore_fsr)) {
         REXLOG_INFO("LOG: only errors from here on (no-log.txt)");
@@ -1523,6 +1526,10 @@ class Fm4NxApp : public rex::ReXApp {
     if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "measure.txt", errore_ricerca)) {
       REXLOG_INFO("MEASURE: on (measure.txt)");
       misura_ = std::jthread([this](std::stop_token stop) { Misura(stop); });
+    }
+    if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "stall-log.txt", errore_ricerca)) {
+      REXLOG_INFO("STALL: on (stall-log.txt)");
+      blocchi_ = std::jthread([this](std::stop_token stop) { Blocchi(stop); });
     }
     rex::kernel::xboxkrnl::SetGuestFileOpenObserver([](std::string_view percorso) { FileAperto(percorso); });
     heartbeat_ = std::jthread([this](std::stop_token stop) {
@@ -1556,7 +1563,7 @@ class Fm4NxApp : public rex::ReXApp {
     });
   }
 
-  void OnShutdown() override { watcher_ = {}; heartbeat_ = {}; misura_ = {}; }
+  void OnShutdown() override { watcher_ = {}; heartbeat_ = {}; misura_ = {}; blocchi_ = {}; }
 
   void OnConfigurePaths(rex::PathConfig& paths) override {
     const auto folder = rex::filesystem::GetExecutableFolder();
@@ -1583,6 +1590,80 @@ class Fm4NxApp : public rex::ReXApp {
       sp = prima;
     }
     return catena;
+  }
+
+  // With stall-log.txt: when the game's main loop stops for more than 120 ms, logs which threads work and where they are.
+  std::jthread blocchi_;
+  void Blocchi(std::stop_token stop) {
+    struct Filo {
+      rex::system::object_ref<rex::system::XThread> filo;
+      uint64_t inizio = 0;
+      std::map<std::string, uint32_t> catene;
+      uint32_t campioni = 0;
+    };
+    const auto cpu = [](rex::system::XThread* t) -> uint64_t {
+      u64 ticks = 0;
+      if (!t->thread()) return 0;
+      const auto h = RexSwitchHandleFor(reinterpret_cast<pthread_t>(t->thread()->native_handle()));
+      if (!h || R_FAILED(svcGetInfo(&ticks, InfoType_ThreadTickCount, h, UINT64_MAX))) return 0;
+      return ticks;
+    };
+    const double al_ms = 1000.0 / double(armGetSystemTickFreq());
+    uint32_t giri = g_giri_fm4.load();
+    uint64_t ultimo = armGetSystemTick();
+    for (int trovati = 0; !stop.stop_requested() && trovati < 40;) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(8));
+      const uint32_t ora = g_giri_fm4.load();
+      if (ora != giri || !ora) {
+        giri = ora;
+        ultimo = armGetSystemTick();
+        continue;
+      }
+      auto* kernel = runtime()->kernel_state();
+      if (!kernel || double(armGetSystemTick() - ultimo) * al_ms < 120.0) continue;
+      ++trovati;
+      std::map<uint32_t, Filo> fili;
+      for (auto& t : kernel->object_table()->GetObjectsByType<rex::system::XThread>()) {
+        if (!t->is_running() || fili.count(t->thread_id())) continue;
+        Filo& f = fili[t->thread_id()];
+        f.inizio = cpu(t.get());
+        f.filo = t;
+      }
+      const uint64_t da = armGetSystemTick();
+      while (!stop.stop_requested() && g_giri_fm4.load() == giri && double(armGetSystemTick() - da) * al_ms < 10000.0) {
+        for (auto& [id, f] : fili) {
+          if (!f.filo->is_guest_thread() || !f.filo->is_running()) continue;
+          auto* stato = f.filo->thread_state();
+          auto* ctx = stato ? stato->context() : nullptr;
+          if (!ctx) continue;
+          char lr[12];
+          std::snprintf(lr, sizeof(lr), "%08X", uint32_t(ctx->lr));
+          ++f.catene[lr + Catena(kernel, ctx->r1.u32)];
+          ++f.campioni;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+      }
+      const uint64_t fine = armGetSystemTick();
+      const double misurati = std::max(double(fine - da) * al_ms, 1.0);
+      REXLOG_INFO("STALL {}: the main loop stopped for {:.0f} ms (watched for {:.0f})", trovati, double(fine - ultimo) * al_ms, misurati);
+      std::vector<std::pair<double, Filo*>> ordine;
+      for (auto& [id, f] : fili) {
+        const uint64_t adesso = cpu(f.filo.get());
+        ordine.push_back({adesso > f.inizio ? double(adesso - f.inizio) * al_ms / misurati * 100.0 : 0.0, &f});
+      }
+      std::sort(ordine.begin(), ordine.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+      for (size_t i = 0; i < ordine.size() && i < 24; ++i) {
+        Filo& f = *ordine[i].second;
+        std::vector<std::pair<uint32_t, std::string>> v;
+        for (const auto& [c, n] : f.catene) v.push_back({n, c});
+        std::sort(v.rbegin(), v.rend());
+        REXLOG_INFO("STALL   thread {:X} '{}' {:.0f} % of a core", f.filo->thread_id(), f.filo->name(), ordine[i].first);
+        for (size_t k = 0; k < v.size() && k < (ordine[i].first >= 5.0 ? 4u : 1u); ++k) {
+          REXLOG_INFO("STALL     {:.0f} % {}", 100.0 * v[k].first / std::max(f.campioni, 1u), v[k].second);
+        }
+      }
+      ultimo = armGetSystemTick();
+    }
   }
 
   // With measure.txt: every 15 seconds changes the game's rate and logs how busy each thread is and in which functions.
@@ -2065,4 +2146,4 @@ cp "$nro" "$pacco/"
 for f in deko3d_glsl.bin fh1_shaders.nfsspv; do
   [ -f "$pacco/$f" ] || echo "WARNING: missing $pacco/$f (run: ./build.sh shaders)"
 done
-if grep -q "FM4 version 49" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
+if grep -q "FM4 version 50" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi

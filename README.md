@@ -17,12 +17,14 @@ the Alps track, twelve cars:
 | Mode | 3D resolution | Speed |
 | --- | --- | --- |
 | Docked (version 46) | 1920x1080, going down by itself if the GPU cannot keep up | 53-58 fps at the crowded start, then mostly 60, with dips to about 52 |
-| Handheld (version 41) | 1280x720 | about 38 fps at the crowded start, then mostly 50-60 |
+| Handheld (version 50) | 1280x720 | about 44 fps at the crowded start, then 58-60 |
+
+Version 50 fixes the crackling sound and the frozen picture while a track loads.
 
 Menus run at about 60. The showroom and photo mode run at up to 60 instead of the console's 30.
 
-This kit is a cleaned-up copy of the scripts used on one PC. **The whole chain has not been run from zero on a second PC
-yet**: if a step fails, please report its log.
+The steps `sdk`, `translate` and `nro` have been run from zero on two more PCs (Ubuntu 26.04 in a container, on Bazzite and
+on Ubuntu). **`shaders` and `package` have not**: if a step fails, please report its log.
 
 ## What you need
 
@@ -144,6 +146,7 @@ Empty text files next to `fm4nx.nro`:
 | `scenes-30.txt` | showroom, photo mode, Autovista and pre-race screen at 30 fps, as on the Xbox 360 |
 | `no-log.txt` | writes only errors to the log |
 | `no-shadow.txt` | hides the shadow under the car |
+| `stall-log.txt` | writes to the log what the game is doing whenever it stops for more than 0.12 seconds |
 | `safe-mode.txt` | turns off the renderer's shortcuts (slower, only to look into graphics problems) |
 
 `my-icon.jpg` or `my-icon.png` next to `build.sh` becomes the program's icon.
