@@ -602,7 +602,19 @@ scrivi('fh1_dk_destinos.cpp', [
      '            if (ancho == 512 && alto == 512) ++generacion_resueltas_;\n            if (ancho == 512 && alto == 512 && formato_color == 0 && pitch == 520 && dx == 0 && dy == 0) {\n              g_cara_fm4 = base_resuelta;\n            }\n            if (g_foto_fm4 && x0 == 0 && fy0 == 0 && dx == 0 && dy == 0 && !encoger && g_fs_mappa_fm4_valido && g_cara_fm4 &&\n                ((pitch == 320 && ancho == 256 && alto == 128) || (pitch == 800 && alto <= 384 && 384 % alto == 0))) {\n              CaraCubo3D caras_fm4[6];\n              uint32_t base_fm4 = 0;\n              for (uint32_t k = 0; k < 6 && !base_fm4 && g_cara_fm4 >= k * 0x100000u; ++k) {\n                const uint32_t b = g_cara_fm4 - k * 0x100000u;\n                bool todas = b != 0;\n                for (uint32_t c = 0; c < 6 && todas; ++c) {\n                  const auto it = resueltas_.find(b + c * 0x100000u);\n                  todas = it != resueltas_.end() && it->second.escrita && it->second.imagen.viva && it->second.imagen.ancho == 512 &&\n                          it->second.imagen.alto == 512 && it->second.imagen.formato == DkImageFormat_RGBA8_Unorm &&\n                          it->second.imagen.escala == 1.0f;\n                  if (todas) caras_fm4[c] = {0, c, 512, 512, &it->second.imagen};\n                }\n                if (todas) base_fm4 = b;\n              }\n              bool fatta_fm4 = false;\n              if (base_fm4 && (g_cubo_fm4.viva || CrearImagen(g_cubo_fm4, DkImageType_Cubemap, DkImageFormat_RGBA8_Unorm, 512, 512, 1, 1,\n                                                              DkImageFlags_UsageRender, "FM4 light cube")) &&\n                  CopiarCarasCubo3D(g_cubo_fm4, caras_fm4, 6, 1.0f)) {\n                EmitirBarreraFragmentos();\n                fatta_fm4 = Copiar3D(*caras_fm4[0].origen, 0, 0, ancho, alto, resuelta->imagen, 0, 0, escala, &g_fs_mappa_fm4,\n                                     VistaDe(g_cubo_fm4, 0x688, 0x688));\n              }\n              static uint32_t righe_fm4 = 0;\n              if (righe_fm4++ < 60) {\n                REXLOG_INFO("MAP {:08X} {}x{}: cube {:08X}, computed {}, source write {}", base_resuelta, ancho, alto,\n                            base_fm4, fatta_fm4, destino_render->escritura);\n              }\n            }\n'),
     # 8. The target's exponent (RB_COLOR_INFO, bits 20-25): FM4 writes the shadow distances multiplied by 32.
     ('(info_destino >> 24) & 0x1, false, SesgoDeCopia(info_destino), escala_destino);', '(info_destino >> 24) & 0x1, false, SesgoDeCopia(info_destino) + sesgo_bersaglio_fm4, escala_destino);'),
-    ('resuelta->imagen.sesgo = flotante ? SesgoDeCopia(info_destino) : 0;', 'resuelta->imagen.sesgo = flotante ? SesgoDeCopia(info_destino) + sesgo_bersaglio_fm4 : 0;'),
+    ('resuelta->imagen.sesgo = flotante ? SesgoDeCopia(info_destino) : 0;', 'resuelta->imagen.sesgo = flotante ? SesgoDeCopia(info_destino) + sesgo_bersaglio_fm4 : 0;\n'
+     '        if (const int32_t e = SesgoDeCopia(info_destino); e < 0 && num_destino == 0 && (formato_destino == 6 || formato_destino == 7)) {\n'
+     '          static const bool taglia = [] {\n'
+     '            std::error_code errore;\n'
+     '            const bool si = !std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-glow-limit.txt", errore);\n'
+     '            REXLOG_INFO("GLOW: {}", si ? "limited as on the Xbox 360" : "not limited (no-glow-limit.txt)");\n'
+     '            return si;\n'
+     '          }();\n'
+     '          if (taglia) {\n'
+     '            g_taglio_fm4 = std::ldexp(1.0f, -e);\n'
+     '            g_meta_fm4 = &resuelta->imagen;\n'
+     '          }\n'
+     '        }'),
     ('      const int32_t sesgo = SesgoDeCopia(reg.rb_copy_dest_info);\n      // A float texture holds', '      const int32_t sesgo = SesgoDeCopia(reg.rb_copy_dest_info) + sesgo_bersaglio_fm4;\n      // A float texture holds'),
     ('  int32_t x0, y0, x1, y1;\n  if (!Rectangulo(reg, pitch, x0, y0, x1, y1)) {\n    return false;\n  }\n  const int32_t banda = BandaDeMosaico(reg);\n  ImagenDk* destino_render',
      '  const int32_t sesgo_bersaglio_fm4 = formato_color == 4 || formato_color == 5 ? int32_t(((info_color >> 20) & 0x3F) << 26) >> 26 : 0;\n'
@@ -658,9 +670,16 @@ scrivi('fh1_dk_destinos.cpp', [
      '  }\n'),
     ('fuente.alto, e.imagen, 0, 0, 1.0f, &fs_bytes_, ranura_estencil)',
      'fuente.alto, e.imagen, 0, 0, 1.0f, entera && entera_valida ? &fs_entera : &fs_bytes_, ranura_estencil)'),
-    ('#include "live/readback_wait.h"\n', '#include "live/readback_wait.h"\n#include <cstdio>\n#include <filesystem>\n#include <rex/filesystem.h>\n#include <rex/graphics/fm4_resolve_readbacks.h>\nREXCVAR_DECLARE(int32_t, fh1_untile_height);\n'),
+    ('#include "live/readback_wait.h"\n', '#include "live/readback_wait.h"\n#include <algorithm>\n#include <bit>\n#include <cmath>\n#include <cstdio>\n#include <filesystem>\n#include <rex/filesystem.h>\n#include <rex/graphics/fm4_resolve_readbacks.h>\nREXCVAR_DECLARE(int32_t, fh1_untile_height);\n'),
     # 5. The brightness limit of the Xbox's 7e3 targets (31.875; alpha 0-1; no NaN), applied to the copy.
-    ('constexpr const char* kFsCopiaColor = R"(#version 460\n', 'static float g_limite_fm4 = 0.0f;\nstatic bool g_foto_fm4 = false;\nconstexpr const char* kFsCopiaColor = R"(#version 460\n'),
+    ('constexpr const char* kFsCopiaColor = R"(#version 460\n', 'static float g_limite_fm4 = 0.0f;\nstatic bool g_foto_fm4 = false;\n'
+     '// A copy to a texture of 0-1 numbers also cuts what does not fit after its exponent: with -2 (the glow) nothing above 4 is left.\n'
+     '// The texture here is a floating-point one, and without the cut the reflection of the sun on a car glowed up to 8 times too much.\n'
+     '// Only for the copy to that texture, not for the others made on the way.\n'
+     'static float g_taglio_fm4 = 31.875f;\nstatic const void* g_meta_fm4 = nullptr;\n'
+     'static float LimiteDellaCopiaFm4(const void* destino) {\n'
+     '  return g_limite_fm4 > 0.0f && destino == g_meta_fm4 ? std::min(g_limite_fm4, g_taglio_fm4) : g_limite_fm4;\n}\n'
+     'constexpr const char* kFsCopiaColor = R"(#version 460\n'),
     ('  color = texelFetch(origen, ivec2(gl_FragCoord.xy) + copia.desplazamiento.xy, 0) * copia.escala;\n',
      '  vec4 c = texelFetch(origen, max(ivec2(gl_FragCoord.xy) + copia.desplazamiento.xy, ivec2(copia.borde.xy)), 0);\n'
      '  if (copia.desplazamiento.w > 0) {  // FM4 pictures of the surroundings\n'
@@ -685,7 +704,7 @@ scrivi('fh1_dk_destinos.cpp', [
      '  }\n'
      '  if (copia.desplazamiento.z != 0) {\n'
      '    c = mix(c, vec4(0.0), isnan(c));\n'
-     '    c = clamp(c, vec4(0.0), vec4(31.875, 31.875, 31.875, 1.0));\n'
+     '    c = clamp(c, vec4(0.0), vec4(vec3(intBitsToFloat(copia.desplazamiento.z)), 1.0));\n'
      '  }\n  color = c * copia.escala;\n'),
     ('  vec4 escala;\n} copia;\nlayout(location = 0) out vec4 color;\nvoid main() {\n  const vec2 uv',
      '  vec4 escala;\n  vec4 limite;\n} copia;\nlayout(location = 0) out vec4 color;\nvoid main() {\n  const vec2 uv'),
@@ -693,18 +712,18 @@ scrivi('fh1_dk_destinos.cpp', [
      '  vec4 c = textureLod(origen, uv, 0.0);\n'
      '  if (copia.limite.x > 0.0) {\n'
      '    c = mix(c, vec4(0.0), isnan(c));\n'
-     '    c = clamp(c, vec4(0.0), vec4(31.875, 31.875, 31.875, 1.0));\n'
+     '    c = clamp(c, vec4(0.0), vec4(copia.limite.xxx, 1.0));\n'
      '  }\n  color = c * copia.escala;\n'),
-    ('int32_t(sy_h) - int32_t(dy_h), 0, 0};\n', 'int32_t(sy_h) - int32_t(dy_h), fs && g_foto_fm4 ? int32_t(alto_h) : g_limite_fm4 > 0.0f ? 1 : 0, g_foto_fm4 && dx_h == 0 ? int32_t(ancho_h) : 0};\n'),
+    ('int32_t(sy_h) - int32_t(dy_h), 0, 0};\n', 'int32_t(sy_h) - int32_t(dy_h), fs && g_foto_fm4 ? int32_t(alto_h) : std::bit_cast<int32_t>(LimiteDellaCopiaFm4(&destino)), g_foto_fm4 && dx_h == 0 ? int32_t(ancho_h) : 0};\n'),
     ('    std::memcpy(static_cast<uint8_t*>(ubo.cpu) + sizeof(params), escalas, sizeof(escalas));\n',
      '    std::memcpy(static_cast<uint8_t*>(ubo.cpu) + sizeof(params), escalas, sizeof(escalas));\n'
-     '    const float limites[4] = {g_limite_fm4, 0.0f, 0.0f, 0.0f};\n'
+     '    const float limites[4] = {LimiteDellaCopiaFm4(&destino), 0.0f, 0.0f, 0.0f};\n'
      '    std::memcpy(static_cast<uint8_t*>(ubo.cpu) + sizeof(params) + sizeof(escalas), limites, sizeof(limites));\n'),
     ('    const uint32_t info_destino = reg.rb_copy_dest_info;\n    const uint32_t formato_destino',
      '    const uint32_t info_destino = reg.rb_copy_dest_info;\n'
      '    struct LimiteFm4 {\n'
      '      LimiteFm4(bool si, bool foto) { g_limite_fm4 = si ? 31.875f : 0.0f; g_foto_fm4 = foto; }\n'
-     '      ~LimiteFm4() { g_limite_fm4 = 0.0f; g_foto_fm4 = false; }\n'
+     '      ~LimiteFm4() { g_limite_fm4 = 0.0f; g_foto_fm4 = false; g_taglio_fm4 = 31.875f; g_meta_fm4 = nullptr; }\n'
      '    } limite_fm4(formato_color == 3 || formato_color == 12, formato_color == 5 && ((info_destino >> 7) & 0x3F) == 32);\n    const uint32_t formato_destino'),
     ('puede_intercambiar = sin_copia && volcar_copia < 0', 'puede_intercambiar = g_limite_fm4 == 0.0f && sin_copia && volcar_copia < 0'),
     ('              !intercambio_entero && !ms && (!encoger || encoger_bloque_min)', '              g_limite_fm4 == 0.0f && !intercambio_entero && !ms && (!encoger || encoger_bloque_min)'),
@@ -877,7 +896,29 @@ scrivi('fh1_dk_destinos.cpp', [
     ('constexpr uint32_t kBytesLecturaRanura = 256u << 10;',
      'constexpr uint32_t kBytesLecturaRanura = 1024u << 10;'),
     ('  const uint32_t copy_h = std::min(alto, rect.height);\n',
-     '  const uint32_t copy_h = std::min(alto, rect.height);\n  static uint32_t piccole_fm4 = 0;\n  if (copy_w <= 32 && copy_h <= 16 && piccole_fm4 < 48) {  // the smallest copies of the light: empty = pink cars\n    ++piccole_fm4;\n    uint32_t vuoti = 0;\n    const uint32_t passo = medio ? 8 : 4;\n    const uint32_t n_ancho = std::min(copy_w, copy_h);\n    for (uint32_t y = 0; y < copy_h; ++y) {\n      for (uint32_t x = 0; x < n_ancho; ++x) {\n        uint32_t v = 0;\n        std::memcpy(&v, cpu + y * bytes_fila + x * passo, 4);\n        vuoti += v == 0;\n      }\n    }\n    uint32_t v0 = 0, v1 = 0;\n    std::memcpy(&v0, cpu, 4);\n    std::memcpy(&v1, cpu + (copy_h - 1) * bytes_fila, 4);\n    REXLOG_INFO("SMALL {:08X} {}x{}: empty {}, first {:08X}, last {:08X}", base_resuelta, copy_w, copy_h, vuoti, v0, v1);\n  }\n'),
+     '  const uint32_t copy_h = std::min(alto, rect.height);\n'
+     '  // The strips of blurred asphalt, prepared while a race loads: is there one left white or empty?\n'
+     '  if (!medio && copy_w == 32 && copy_h == 512) {\n'
+     '    static uint32_t strisce_fm4 = 0;\n'
+     '    static std::string riga_fm4;\n'
+     '    uint32_t bianchi = 0, vuoti = 0;\n'
+     '    uint64_t luce = 0;\n'
+     '    for (uint32_t y = 0; y < copy_h; ++y) {\n'
+     '      for (uint32_t x = 0; x < copy_w; ++x) {\n'
+     '        uint32_t v = 0;\n'
+     '        std::memcpy(&v, cpu + y * bytes_fila + x * 4, 4);\n'
+     '        bianchi += (v & 0xFFFFFF) == 0xFFFFFF;\n'
+     '        vuoti += v == 0;\n'
+     '        luce += (v >> 8) & 0xFF;\n'
+     '      }\n'
+     '    }\n'
+     '    riga_fm4 += fmt::format(" {}/{}/{}", luce / 16384, bianchi * 100 / 16384, vuoti * 100 / 16384);\n'
+     '    if (++strisce_fm4 % 16 == 0) {\n'
+     '      if (strisce_fm4 <= 4096) REXLOG_INFO("ROAD strips {}-{}, last {:08X}, light/white %/empty %:{}", strisce_fm4 - 15, strisce_fm4, base_resuelta, riga_fm4);\n'
+     '      riga_fm4.clear();\n'
+     '    }\n'
+     '  }\n'
+     '  static uint32_t piccole_fm4 = 0;\n  if (copy_w <= 32 && copy_h <= 16 && piccole_fm4 < 48) {  // the smallest copies of the light: empty = pink cars\n    ++piccole_fm4;\n    uint32_t vuoti = 0;\n    const uint32_t passo = medio ? 8 : 4;\n    const uint32_t n_ancho = std::min(copy_w, copy_h);\n    for (uint32_t y = 0; y < copy_h; ++y) {\n      for (uint32_t x = 0; x < n_ancho; ++x) {\n        uint32_t v = 0;\n        std::memcpy(&v, cpu + y * bytes_fila + x * passo, 4);\n        vuoti += v == 0;\n      }\n    }\n    uint32_t v0 = 0, v1 = 0;\n    std::memcpy(&v0, cpu, 4);\n    std::memcpy(&v1, cpu + (copy_h - 1) * bytes_fila, 4);\n    REXLOG_INFO("SMALL {:08X} {}x{}: empty {}, first {:08X}, last {:08X}", base_resuelta, copy_w, copy_h, vuoti, v0, v1);\n  }\n'),
 ])
 PY
 # The tires: the second read of the shape used the result of the first one as the vertex number.
@@ -941,8 +982,23 @@ s = pathlib.Path(sys.argv[1]).read_text()
 for a, b in (
     ('  if (aniso > 1 && s.minFilter == DkFilter_Linear',
      '  if (aniso > 1 && s.wrapMode[0] != DkWrapMode_ClampToBorder && s.minFilter == DkFilter_Linear'),
+    # The road: two bands where the asphalt goes from sharp to blurred. The game's sampler takes one level at a time (mip filter
+    # point): for the road it blends between the levels, and so the 8x anisotropic filter works on it too.
+    ('  const uint32_t campo_filtros = (f[3] >> 19) & 0xFFF;  // mag in 0-1, min in 2-3, mip in 4-5\n',
+     '  uint32_t campo_filtros = (f[3] >> 19) & 0xFFF;  // mag in 0-1, min in 2-3, mip in 4-5\n'
+     '  if ((f[1] & 0x3F) == 10 && (f[2] & 0x1FFF) == 511 && ((f[2] >> 13) & 0x1FFF) == 511 && ((f[4] >> 6) & 0xF) != 0 && !puntual) {\n'
+     '    static uint32_t filtro_visto = UINT32_MAX, righe_filtro = 0;\n'
+     '    if (campo_filtros != filtro_visto && righe_filtro < 8) {\n'
+     '      filtro_visto = campo_filtros;\n'
+     '      ++righe_filtro;\n'
+     '      REXLOG_INFO("ROAD filter: mag {} min {} mip {} aniso {}", campo_filtros & 3, (campo_filtros >> 2) & 3, (campo_filtros >> 4) & 3,\n'
+     '                  (campo_filtros >> 6) & 7);\n'
+     '    }\n'
+     '    const uint32_t mip_gioco = (campo_filtros >> 4) & 0x3;\n'
+     '    if (((campo_filtros >> 2) & 0x3) == 1 && (mip_gioco == 0 || mip_gioco == 3)) campo_filtros = (campo_filtros & ~0x30u) | 0x10u;\n'
+     '  }\n'),
     ('      // The emulation\'s copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy\n',
-     '      // FM4: the mip levels too (asphalt, paint): the game copies them one by one after the base. Without them, far surfaces look grainy.\n      if (!unidimensional && ajuste + resuelta->sesgo == 0 && !resuelta->comprimido && resuelta->escala == 1.0f &&\n          resuelta->ancho == (f[2] & 0x1FFF) + 1 && resuelta->alto == ((f[2] >> 13) & 0x1FFF) + 1 && (f[5] >> 12) != 0 &&\n          ((f[4] >> 6) & 0xF) != 0 && ((f[4] >> 2) & 0xF) == 0 && resuelta == TexturaResuelta(base_phys)) {\n        const uint32_t w0 = resuelta->ancho, h0 = resuelta->alto;\n        const auto it_base = resueltas_.find(base_phys);\n        const uint32_t fg = it_base != resueltas_.end() ? it_base->second.formato_guest : 6;\n        const uint32_t byte = fg == 26 || fg == 32 || fg == 37 ? 8 : fg == 2 ? 1 : fg == 10 || fg == 24 || fg == 30 || fg == 4 ? 2 : 4;\n        uint32_t ultimo = std::min({(f[4] >> 6) & 0xFu, Log2Suelo(std::max(w0, h0)), 11u});\n        if ((f[5] >> 11) & 0x1) ultimo = std::min(ultimo, std::max(NivelEmpaquetado(w0, h0), 1u) - 1u);\n        std::array<const ImagenDk*, 12> livelli{};\n        livelli[0] = resuelta;\n        uint32_t n = 1, dir = ((f[5] >> 12) & 0x1FFFF) << 12;\n        const auto quando = [&](uint32_t d) -> uint64_t {\n          const auto it = resueltas_.find(d);\n          return it == resueltas_.end() || it->second.fotograma_resolucion == UINT64_MAX ? 0 : it->second.fotograma_resolucion;\n        };\n        if (quando(base_phys) + 2 > fotograma_) ultimo = 0;  // just rewritten: only the base\n        for (uint32_t k = 1; k <= ultimo; ++k) {\n          const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n          const ImagenDk* m = TexturaResuelta(dir & 0x1FFFFFFF);\n          if (!m || m->profundidad || m->comprimido || m->formato != resuelta->formato || m->escala != 1.0f || m->ancho < w ||\n              m->alto < h || m->ancho > ((w + 31) & ~31u) || m->alto > ((h + 31) & ~31u) ||\n              quando(base_phys) > quando(dir & 0x1FFFFFFF) + 1) {\n            break;\n          }\n          livelli[k] = m;\n          n = k + 1;\n          dir += (((std::max(std::bit_ceil(w0) >> k, 1u) + 31) & ~31u) * ((std::max(std::bit_ceil(h0) >> k, 1u) + 31) & ~31u) * byte +\n                  4095) & ~4095u;\n        }\n        if (n > 1) {\n          struct Catena { ImagenDk imagen; std::array<uint64_t, 12> versioni{}; uint64_t uso = 0; };\n          static std::unordered_map<uint32_t, Catena> catene;\n          if (catene.size() >= 96 && !catene.count(base_phys)) {\n            for (auto it = catene.begin(); it != catene.end();) {\n              if (it->second.uso + 300 < fotograma_) {\n                if (it->second.imagen.viva) DestruirImagen(it->second.imagen);\n                it = catene.erase(it);\n              } else {\n                ++it;\n              }\n            }\n          }\n          if (catene.size() < 256 || catene.count(base_phys)) {\n            Catena& c = catene[base_phys];\n            c.uso = fotograma_;\n            if (c.imagen.viva && (c.imagen.ancho != w0 || c.imagen.alto != h0 || c.imagen.formato != resuelta->formato ||\n                                  c.imagen.niveles != n)) {\n              DestruirImagen(c.imagen);\n              c.imagen = ImagenDk{};\n              c.versioni = {};\n            }\n            if (!c.imagen.viva) {\n              CrearImagen(c.imagen, DkImageType_2D, resuelta->formato, w0, h0, 1, n,\n                          DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine, "FM4 mip chain");\n              static uint32_t righe = 0;\n              if (righe++ < 60) {\n                REXLOG_INFO("LEVELS {:08X} {}x{} format {}: {} levels of {}, created {}", base_phys, w0, h0, fg, n, ultimo + 1,\n                            c.imagen.viva);\n              }\n            }\n            if (c.imagen.viva) {\n              bool sporca = false;\n              for (uint32_t k = 0; k < n; ++k) sporca |= c.versioni[k] != livelli[k]->version + 1;\n              if (sporca) {\n                AsegurarTrabajo();\n                DkCmdBuf cmd = nucleo_.comandos();\n                DesactivarTiledCache(true);\n                pase_admite_tiled_cache_ = false;\n                const bool tenia_pase = g_.pase_valido;\n                const uint32_t cat_previa = categoria_pase_;\n                MarcarGpu(kGpuCopias);\n                AntesDeTransferir();\n                for (uint32_t k = 0; k < n; ++k) {\n                  if (c.versioni[k] == livelli[k]->version + 1) continue;\n                  c.versioni[k] = livelli[k]->version + 1;\n                  const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n                  DkImageView da, verso;\n                  dkImageViewDefaults(&da, &livelli[k]->imagen);\n                  dkImageViewDefaults(&verso, &c.imagen.imagen);\n                  verso.mipLevelOffset = uint8_t(k);\n                  verso.mipLevelCount = 1;\n                  const DkImageRect r = {0, 0, 0, w, h, 1};\n                  dkCmdBufCopyImage(cmd, &da, &r, &verso, &r, 0);\n                  MarcarTransferencia(7, livelli[k], &c.imagen, w, h);\n                }\n                trabajo_3d_sin_barrera_ = false;\n                rop_sin_barrera_ = false;\n                copia3d_pendiente_ = false;\n                n_copias_cadena_ = 0;\n                Escribio(c.imagen);\n                OlvidarEstado();\n                copia_epoca_enlazada_ = copia_epoca_;\n                if (tenia_pase) MarcarGpu(cat_previa);\n              }\n              prueba(true);\n              return VistaDe(c.imagen, swizzle, resuelta->intercambio_rb ? kSwizzleBGRA : kSwizzleRGBA);\n            }\n          }\n        }\n      }\n      // The emulation\'s copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy\n'),
+     '      // FM4: the mip levels too (asphalt, paint): the game copies them one by one after the base. Without them, far surfaces look grainy.\n      if (!unidimensional && ajuste + resuelta->sesgo == 0 && !resuelta->comprimido && resuelta->escala == 1.0f &&\n          resuelta->ancho == (f[2] & 0x1FFF) + 1 && resuelta->alto == ((f[2] >> 13) & 0x1FFF) + 1 && (f[5] >> 12) != 0 &&\n          ((f[4] >> 6) & 0xF) != 0 && ((f[4] >> 2) & 0xF) == 0 && resuelta == TexturaResuelta(base_phys)) {\n        const uint32_t w0 = resuelta->ancho, h0 = resuelta->alto;\n        const auto it_base = resueltas_.find(base_phys);\n        const uint32_t fg = it_base != resueltas_.end() ? it_base->second.formato_guest : 6;\n        const uint32_t byte = fg == 26 || fg == 32 || fg == 37 ? 8 : fg == 2 ? 1 : fg == 10 || fg == 24 || fg == 30 || fg == 4 ? 2 : 4;\n        uint32_t ultimo = std::min({(f[4] >> 6) & 0xFu, Log2Suelo(std::max(w0, h0)), 11u});\n        if ((f[5] >> 11) & 0x1) ultimo = std::min(ultimo, std::max(NivelEmpaquetado(w0, h0), 1u) - 1u);\n        std::array<const ImagenDk*, 12> livelli{};\n        livelli[0] = resuelta;\n        uint32_t n = 1, dir = ((f[5] >> 12) & 0x1FFFF) << 12;\n        const auto quando = [&](uint32_t d) -> uint64_t {\n          const auto it = resueltas_.find(d);\n          return it == resueltas_.end() || it->second.fotograma_resolucion == UINT64_MAX ? 0 : it->second.fotograma_resolucion;\n        };\n        // Just rewritten: only the base. Not for the road (512x512, two channels): the game rewrites it every few frames with all of its\n        // levels at once, and without them the asphalt flickered between smooth and grainy.\n        const bool strada = fg == 10 && w0 == 512 && h0 == 512;\n        if (!strada && quando(base_phys) + 2 > fotograma_) ultimo = 0;\n        for (uint32_t k = 1; k <= ultimo; ++k) {\n          const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n          const ImagenDk* m = TexturaResuelta(dir & 0x1FFFFFFF);\n          if (!m || m->profundidad || m->comprimido || m->formato != resuelta->formato || m->escala != 1.0f || m->ancho < w ||\n              m->alto < h || m->ancho > ((w + 31) & ~31u) || m->alto > ((h + 31) & ~31u) ||\n              (!strada && quando(base_phys) > quando(dir & 0x1FFFFFFF) + 1)) {\n            break;\n          }\n          livelli[k] = m;\n          n = k + 1;\n          dir += (((std::max(std::bit_ceil(w0) >> k, 1u) + 31) & ~31u) * ((std::max(std::bit_ceil(h0) >> k, 1u) + 31) & ~31u) * byte +\n                  4095) & ~4095u;\n        }\n        // The road: the game rewrites the base first and the smaller levels in the next frames. Before, the chain stopped at the\n        // base in those frames (grainy asphalt) and came back after (smooth): now the levels are taken even if one frame older.\n        if (strada) {\n          static uint32_t n_strada = 0, righe_strada = 0;\n          if (n != n_strada && righe_strada < 40) {\n            ++righe_strada;\n            REXLOG_INFO(\"ROAD levels {:08X}: {} of {}\", base_phys, n, ultimo + 1);\n          }\n          n_strada = n;\n        }\n        if (n > 1) {\n          struct Catena { ImagenDk imagen; std::array<uint64_t, 12> versioni{}; uint64_t uso = 0; };\n          static std::unordered_map<uint32_t, Catena> catene;\n          if (catene.size() >= 96 && !catene.count(base_phys)) {\n            for (auto it = catene.begin(); it != catene.end();) {\n              if (it->second.uso + 300 < fotograma_) {\n                if (it->second.imagen.viva) DestruirImagen(it->second.imagen);\n                it = catene.erase(it);\n              } else {\n                ++it;\n              }\n            }\n          }\n          if (catene.size() < 256 || catene.count(base_phys)) {\n            Catena& c = catene[base_phys];\n            c.uso = fotograma_;\n            if (c.imagen.viva && (c.imagen.ancho != w0 || c.imagen.alto != h0 || c.imagen.formato != resuelta->formato ||\n                                  c.imagen.niveles != n)) {\n              DestruirImagen(c.imagen);\n              c.imagen = ImagenDk{};\n              c.versioni = {};\n            }\n            if (!c.imagen.viva) {\n              CrearImagen(c.imagen, DkImageType_2D, resuelta->formato, w0, h0, 1, n,\n                          DkImageFlags_UsageRender | DkImageFlags_Usage2DEngine, "FM4 mip chain");\n              static uint32_t righe = 0;\n              if (righe++ < 60) {\n                REXLOG_INFO("LEVELS {:08X} {}x{} format {}: {} levels of {}, created {}", base_phys, w0, h0, fg, n, ultimo + 1,\n                            c.imagen.viva);\n              }\n            }\n            if (c.imagen.viva) {\n              bool sporca = false;\n              for (uint32_t k = 0; k < n; ++k) sporca |= c.versioni[k] != livelli[k]->version + 1;\n              if (sporca) {\n                AsegurarTrabajo();\n                DkCmdBuf cmd = nucleo_.comandos();\n                DesactivarTiledCache(true);\n                pase_admite_tiled_cache_ = false;\n                const bool tenia_pase = g_.pase_valido;\n                const uint32_t cat_previa = categoria_pase_;\n                MarcarGpu(kGpuCopias);\n                AntesDeTransferir();\n                for (uint32_t k = 0; k < n; ++k) {\n                  if (c.versioni[k] == livelli[k]->version + 1) continue;\n                  c.versioni[k] = livelli[k]->version + 1;\n                  const uint32_t w = std::max(w0 >> k, 1u), h = std::max(h0 >> k, 1u);\n                  DkImageView da, verso;\n                  dkImageViewDefaults(&da, &livelli[k]->imagen);\n                  dkImageViewDefaults(&verso, &c.imagen.imagen);\n                  verso.mipLevelOffset = uint8_t(k);\n                  verso.mipLevelCount = 1;\n                  const DkImageRect r = {0, 0, 0, w, h, 1};\n                  dkCmdBufCopyImage(cmd, &da, &r, &verso, &r, 0);\n                  MarcarTransferencia(7, livelli[k], &c.imagen, w, h);\n                }\n                trabajo_3d_sin_barrera_ = false;\n                rop_sin_barrera_ = false;\n                copia3d_pendiente_ = false;\n                n_copias_cadena_ = 0;\n                Escribio(c.imagen);\n                OlvidarEstado();\n                copia_epoca_enlazada_ = copia_epoca_;\n                if (tenia_pase) MarcarGpu(cat_previa);\n              }\n              prueba(true);\n              return VistaDe(c.imagen, swizzle, resuelta->intercambio_rb ? kSwizzleBGRA : kSwizzleRGBA);\n            }\n          }\n        }\n      }\n      // The emulation\'s copy swaps channels in memory (copy_dest_swap) and the fetch swizzle undoes it; here the copy\n'),
     ('#include <rex/cvar.h>\n', '#include <rex/cvar.h>\n#include <rex/filesystem.h>\n'),
     # Black tires: a one-channel texture (DXT5A) stored with gamma. The GPU does not convert it in that format and the
     # black came out gray: it is unpacked here, with the Xbox 360's curve. The fourth channel is left as it is.
@@ -1122,7 +1178,6 @@ cat > "$app/switch2/dk/dk_vuoti.cpp" <<'VUOTI'
 
 #include <rex/cvar.h>
 
-#include "fh1_fps_overlay.h"
 #include "fh1_perfil.h"
 #include "live/switch_keyboard.h"
 
@@ -1132,12 +1187,6 @@ REXCVAR_DEFINE_UINT32(pinyon_shift_fh1_render_fps_limit, 30, "FM4", "Frame limit
 std::atomic<uint64_t> g_fh1_fence_wait_calls{0}, g_fh1_fence_wait_blocks{0}, g_fh1_fence_wait_ns{0};
 
 void Fh1NotificarDibujosFotograma(uint32_t) {}
-
-namespace fh1::fps_overlay {
-bool Activo() { return false; }
-void AlSwap(uint64_t, float, float, float, float, float, uint32_t) {}
-CuadroOverlay PrepararCuadro(uint32_t, uint32_t, int32_t, int32_t, uint32_t, uint32_t, bool) { return {}; }
-}  // namespace fh1::fps_overlay
 
 namespace fh1::perfil {
 void Detalle(double, double, double) {}
@@ -1156,6 +1205,686 @@ namespace fh1::nativo {
 bool Activo() { return true; }  // the renderer is the native one
 }  // namespace fh1::nativo
 VUOTI
+# The FPS counter and the PERFORMANCE menu. The letters: Poppins Medium, only the 95 basic characters (LICENSE-FONT).
+cat > "$app/switch2/dk/fm4_menu.h" <<'MENU_H'
+// The FPS counter and the PERFORMANCE menu of FM4 (L + R + Minus).
+#pragma once
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <string>
+
+namespace fm4::menu {
+
+struct Pad {  // Xbox 360 layout
+  uint16_t buttons = 0;
+  int16_t lx = 0, ly = 0;
+};
+
+// Once, after the text files next to the game have set the options: reads the choices saved by the menu and applies them.
+void Prepara(const std::string& file, bool fsr, bool smaa, bool sopra_720, const std::string& budget, const std::string& scaler,
+             bool italiano);
+// Every time the game reads the controller. True: the game must not see it.
+bool Comandi(const Pad& pad, uint64_t ora_ms);
+
+// What to do when EXIT is chosen and confirmed (true: hbmenu, false: the HOME menu). Called on the game's thread.
+void AllUscita(std::function<void(bool hbmenu)> cosa);
+// The language of the console, as given to Prepara.
+bool Italiano();
+
+// What the console says about itself, for the DETAILED counter. Below zero: not known.
+struct Misure {
+  float gradi_cpu = -1.0f, gradi_gpu = -1.0f;  // degrees Celsius; only gradi_cpu when the chip has one reading for everything
+  std::array<int, 8> core{-1, -1, -1, -1, -1, -1, -1, -1};  // how busy each core is, 0-100
+};
+bool ServonoMisure();
+void Aggiorna(const Misure& misure);
+
+}  // namespace fm4::menu
+MENU_H
+cat > "$app/switch2/dk/fm4_menu.cpp" <<'MENU_CPP'
+// The FPS counter and the PERFORMANCE menu of FM4. The renderer of FH1-nx draws what PrepararCuadro returns with one draw, over
+// the finished picture; the numbers and the shapes come from its fh1_fps_overlay_core.h.
+#include "fm4_menu.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include <rex/cvar.h>
+#include <rex/logging.h>
+
+#include "fh1_fps_overlay.h"
+#include "fm4_menu_font.h"
+
+#define STBTT_STATIC
+#define STB_TRUETYPE_IMPLEMENTATION
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "imstb_truetype.h"
+#pragma GCC diagnostic pop
+
+namespace fm4::menu {
+namespace {
+using namespace fh1::fps_overlay;
+
+constexpr int kContatore = 0, kFsr = 1, kBordi = 2, kLimite = 3, kRipristina = 4, kEsci = 5, kRighe = 6;
+struct Voce {
+  const char* chiave;
+  const char* nome[2];
+  int quante;
+  const char* valori[5];
+  const char* testo[2][5];
+  const char* aiuto[2];
+};
+constexpr Voce kVoci[kRighe] = {
+    {"counter", {"FPS COUNTER", "CONTATORE FPS"}, 3, {"off", "on", "detailed"},
+     {{"OFF", "ON", "DETAILED"}, {"SPENTO", "ACCESO", "COMPLETO"}},
+     {"DETAILED: also GPU, temperatures and the load of each core.", "COMPLETO: anche GPU, gradi e lavoro di ogni core."}},
+    {"fsr", {"FSR, LOWEST RESOLUTION", "FSR, RISOLUZIONE MINIMA"}, 5, {"off", "85", "75", "65", "50"},
+     {{"OFF", "85%", "75%", "65%", "50%"}, {"SPENTO", "85%", "75%", "65%", "50%"}},
+     {"Goes down only when the GPU is late. 50%: fast but blurred.", "Scende solo se la GPU non ce la fa. 50%: veloce ma sfocata."}},
+    {"antialiasing", {"ANTI-ALIASING", "BORDI (ANTIALIASING)"}, 3, {"off", "fxaa", "smaa"},
+     {{"OFF", "FXAA", "SMAA"}, {"SPENTO", "FXAA", "SMAA"}},
+     {"Smooths the jagged edges. The best: SMAA.", "Toglie i bordi a scaletta. Il migliore: SMAA."}},
+    {"limit", {"FRAME RATE LIMIT", "LIMITE FPS"}, 2, {"30", "60"}, {{"30", "60"}, {"30", "60"}},
+     {"30 uses less battery.", "30 consuma meno batteria."}},
+    {"", {"RESET", "RIPRISTINA"}, 1, {""}, {{"PRESS A"}, {"PREMI A"}},
+     {"Back to the text files next to the game.", "Torna ai file di testo accanto al gioco."}},
+    {"", {"EXIT TO", "ESCI VERSO"}, 2, {"hbmenu", "home"}, {{"HBMENU", "HOME"}, {"HBMENU", "HOME"}},
+     {"A twice: closes the game. Anything not saved is lost.", "A due volte: chiude il gioco. Quello non salvato si perde."}},
+};
+
+std::mutex g_mutex;
+std::string g_file, g_budget, g_scaler;
+bool g_sopra_720 = false, g_pronto = false;
+int g_lingua = 0;
+std::array<int, kRighe> g_base{}, g_scelta{};
+std::array<bool, kRighe> g_salva{};
+std::map<std::string, std::string> g_da_applicare;  // applied by the thread that draws, between two frames
+std::atomic<bool> g_aperto{false}, g_contatore{false};
+int g_riga = 0;
+bool g_cambiato = false, g_conferma = false;
+std::function<void(bool)> g_uscita;
+std::atomic<bool> g_completo{false};
+Misure g_misure;
+
+void Opzioni(int riga, std::map<std::string, std::string>& o) {
+  const std::string v = kVoci[riga].valori[g_scelta[riga]];
+  if (riga == kFsr) {
+    const bool acceso = v != "off";
+    o["fh1_dk_dr_min"] = acceso ? "0." + v : "1.0";
+    o["fh1_dk_dr_ms"] = acceso ? "15.5" : g_budget;
+    o["fh1_upscale"] = acceso ? "fsr_lite" : g_scaler;
+    o["fh1_dk_dr"] = acceso || g_sopra_720 ? "true" : "false";
+  } else if (riga == kBordi) {
+    o["fh1_antialiasing"] = v;
+  } else if (riga == kLimite) {
+    o["fh1_limite_fps"] = v;
+  } else if (riga == kContatore) {
+    g_contatore.store(v != "off");
+    g_completo.store(v == "detailed");
+  }
+}
+
+void Applica(std::map<std::string, std::string>& o) {
+  for (const auto& [nome, valore] : o) {
+    if (!rex::cvar::SetFlagByName(nome, valore)) REXLOG_WARN("MENU: {} = {} refused", nome, valore);
+  }
+  o.clear();
+}
+
+void Salva() {
+  std::string testo;
+  for (int i = 0; i < kRipristina; ++i) {
+    if (g_salva[i]) testo += std::string(kVoci[i].chiave) + "=" + kVoci[i].valori[g_scelta[i]] + "\n";
+  }
+  if (testo.empty()) {
+    std::remove(g_file.c_str());
+  } else if (FILE* f = std::fopen(g_file.c_str(), "wb")) {
+    const bool scritto = std::fwrite(testo.data(), 1, testo.size(), f) == testo.size();
+    if (std::fclose(f) != 0 || !scritto) REXLOG_WARN("MENU: choices not saved");
+  } else {
+    REXLOG_WARN("MENU: choices not saved");
+  }
+  for (char& c : testo) {
+    if (c == '\n') c = ' ';
+  }
+  REXLOG_INFO("MENU: {}", testo.empty() ? "back to the text files" : testo);
+}
+
+void Cambia(int riga, int passo) {
+  if (riga == kRipristina) return;
+  const int n = kVoci[riga].quante;
+  g_scelta[riga] = (g_scelta[riga] + passo + n) % n;
+  if (riga == kEsci) return;
+  g_salva[riga] = true;
+  g_cambiato = true;
+  Opzioni(riga, g_da_applicare);
+}
+}  // namespace
+
+void Prepara(const std::string& file, bool fsr, bool smaa, bool sopra_720, const std::string& budget, const std::string& scaler,
+             bool italiano) {
+  std::lock_guard lock(g_mutex);
+  g_file = file;
+  g_budget = budget;
+  g_scaler = scaler;
+  g_sopra_720 = sopra_720;
+  g_lingua = italiano ? 1 : 0;
+  g_base = {0, fsr ? 2 : 0, smaa ? 2 : 0, 1, 0, 0};
+  g_scelta = g_base;
+  std::string letto;
+  if (FILE* f = std::fopen(file.c_str(), "rb")) {
+    char riga[64];
+    while (std::fgets(riga, sizeof(riga), f)) {
+      riga[std::strcspn(riga, "\r\n")] = 0;
+      for (int i = 0; i < kRipristina; ++i) {
+        const size_t n = std::strlen(kVoci[i].chiave);
+        if (std::strncmp(riga, kVoci[i].chiave, n) != 0 || riga[n] != '=') continue;
+        for (int v = 0; v < kVoci[i].quante; ++v) {
+          if (std::strcmp(riga + n + 1, kVoci[i].valori[v]) != 0) continue;
+          g_scelta[i] = v;
+          g_salva[i] = true;
+          letto += std::string(riga) + " ";
+        }
+      }
+    }
+    std::fclose(f);
+  }
+  std::map<std::string, std::string> o;
+  for (int i = 0; i < kRipristina; ++i) {
+    if (g_salva[i]) Opzioni(i, o);
+  }
+  Applica(o);
+  g_pronto = true;
+  REXLOG_INFO("MENU: L + R + Minus; saved choices: {}", letto.empty() ? "none" : letto);
+}
+
+bool Comandi(const Pad& pad, uint64_t ora_ms) {
+  constexpr uint16_t kSu = 1, kGiu = 2, kSinistra = 4, kDestra = 8, kMeno = 0x20, kL = 0x100, kR = 0x200, kA = 0x1000, kB = 0x2000;
+  constexpr uint16_t kApri = kL | kR | kMeno;
+  static uint16_t prima = 0;
+  static bool attendi = false;  // the buttons that opened or closed the menu stay hidden until they are released
+  static uint64_t ripeti = 0;
+  std::unique_lock lock(g_mutex);
+  if (!g_pronto) return false;
+  uint16_t visti = pad.buttons;
+  if (g_aperto) {  // the stick: only the direction it leans to the most
+    const int x = pad.lx, y = pad.ly;
+    if (std::abs(y) >= std::abs(x)) {
+      if (y > 20000) visti |= kSu;
+      if (y < -20000) visti |= kGiu;
+    } else {
+      if (x < -20000) visti |= kSinistra;
+      if (x > 20000) visti |= kDestra;
+    }
+  }
+  // A button counts as released only after 80 ms: a stick that trembles, or a second controller at rest, is not a new press.
+  static std::array<uint64_t, 16> visto{};
+  uint16_t ora = 0;
+  for (int i = 0; i < 16; ++i) {
+    if (visti >> i & 1) visto[size_t(i)] = ora_ms;
+    if (visto[size_t(i)] && ora_ms - visto[size_t(i)] < 80) ora |= uint16_t(1u << i);
+  }
+  uint16_t premuti = uint16_t(ora & ~prima);
+  constexpr uint16_t kFrecce = kSu | kGiu | kSinistra | kDestra;
+  if (premuti & kFrecce) {
+    ripeti = ora_ms + 600;
+  } else if ((ora & kFrecce) && ora_ms >= ripeti) {
+    premuti |= ora & kFrecce;
+    ripeti = ora_ms + 350;
+  }
+  const bool combinazione = (ora & kApri) == kApri && (prima & kApri) != kApri;
+  prima = ora;
+  if (!g_aperto) {
+    if (combinazione) {
+      g_aperto = true;
+      g_riga = 0;
+      g_cambiato = g_conferma = false;
+      attendi = true;
+      return true;
+    }
+    if (attendi && ora) return true;
+    attendi = false;
+    return false;
+  }
+  if (combinazione || (premuti & kB)) {
+    g_aperto = false;
+    attendi = true;
+    if (g_cambiato) Salva();
+    return true;
+  }
+  if (premuti & kFrecce) g_conferma = false;
+  if (premuti & kSu) g_riga = (g_riga + kRighe - 1) % kRighe;
+  if (premuti & kGiu) g_riga = (g_riga + 1) % kRighe;
+  if (premuti & kSinistra) Cambia(g_riga, -1);
+  if (premuti & kDestra) Cambia(g_riga, 1);
+  if (premuti & kA) {
+    if (g_riga == kRipristina) {
+      g_scelta = g_base;
+      g_salva = {};
+      g_cambiato = true;
+      for (int i = 0; i < kRipristina; ++i) Opzioni(i, g_da_applicare);
+    } else if (g_riga == kEsci) {
+      if (!g_conferma) {
+        g_conferma = true;
+        return true;
+      }
+      if (g_cambiato) Salva();
+      g_aperto = false;
+      attendi = true;
+      const bool hbmenu = g_scelta[kEsci] == 0;
+      const auto uscita = g_uscita;
+      lock.unlock();
+      if (uscita) uscita(hbmenu);
+    } else {
+      Cambia(g_riga, 1);
+    }
+  }
+  return true;
+}
+
+void AllUscita(std::function<void(bool hbmenu)> cosa) {
+  std::lock_guard lock(g_mutex);
+  g_uscita = std::move(cosa);
+}
+bool Italiano() { return g_lingua == 1; }
+bool ServonoMisure() { return g_completo.load(std::memory_order_relaxed); }
+void Aggiorna(const Misure& misure) {
+  std::lock_guard lock(g_mutex);
+  g_misure = misure;
+}
+}  // namespace fm4::menu
+
+namespace fh1::fps_overlay {
+namespace {
+using namespace fm4::menu;
+
+VentanaFps g_finestra;
+float g_gpu = 0.0f, g_scala = 1.0f;
+uint64_t g_ultimo_ns = 0, g_testo_ns = 0;
+ResumenFps g_letto;  // refreshed four times a second
+
+struct Atlante {
+  AtlasMetricas m;
+  std::vector<uint8_t> rgba;
+  uint64_t versione = 0;
+  float scala = 0.0f;
+};
+constexpr uint32_t kLato = 512;
+
+bool Carattere(Atlante& a, const stbtt_fontinfo& font, FuenteHorneada& f, float px, int& x, int& y, int& alta) {
+  const float s = stbtt_ScaleForMappingEmToPixels(&font, px);
+  int su = 0, giu = 0, spazio = 0;
+  stbtt_GetFontVMetrics(&font, &su, &giu, &spazio);
+  f = {};
+  f.ascent = float(su) * s;
+  f.descent = float(giu) * s;
+  f.pixels_per_em = px;
+  std::vector<uint8_t> punti;
+  for (int c = 32; c < 127; ++c) {
+    GlifoAscii& g = f.glifos[size_t(c)];
+    int avanti = 0, sinistra = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    stbtt_GetCodepointHMetrics(&font, c, &avanti, &sinistra);
+    stbtt_GetCodepointBitmapBox(&font, c, s, s, &x0, &y0, &x1, &y1);
+    g.advance = float(avanti) * s;
+    g.valido = true;
+    const int w = x1 - x0, h = y1 - y0;
+    if (w <= 0 || h <= 0) continue;
+    if (x + w + 2 > int(kLato)) {
+      x = 2;
+      y += alta + 2;
+      alta = 0;
+    }
+    if (y + h + 2 > int(kLato)) return false;
+    punti.assign(size_t(w) * size_t(h), 0);
+    stbtt_MakeCodepointBitmap(&font, punti.data(), w, h, w, s, s, c);
+    for (int j = 0; j < h; ++j) {
+      for (int i = 0; i < w; ++i) a.rgba[(size_t(y + j) * kLato + size_t(x + i)) * 4 + 3] = punti[size_t(j) * size_t(w) + size_t(i)];
+    }
+    g.width = float(w);
+    g.height = float(h);
+    g.left = float(x0);
+    g.top = float(y0);
+    g.u0 = float(x) / kLato;
+    g.v0 = float(y) / kLato;
+    g.u1 = float(x + w) / kLato;
+    g.v1 = float(y + h) / kLato;
+    x += w + 2;
+    alta = std::max(alta, h);
+  }
+  return true;
+}
+
+bool PreparaAtlante(Atlante& a, float scala) {
+  if (a.versione && std::fabs(a.scala - scala) < 0.001f) return true;
+  stbtt_fontinfo font;
+  if (!stbtt_InitFont(&font, kFm4Font, 0)) return false;
+  // Any size of screen: if the letters do not fit, smaller ones.
+  for (float ridotto = 1.0f; ridotto > 0.3f; ridotto *= 0.8f) {
+    a.rgba.assign(size_t(kLato) * kLato * 4, 255);
+    for (size_t i = 3; i < a.rgba.size(); i += 4) a.rgba[i] = 0;
+    for (int j = 0; j < 6; ++j) {
+      for (int i = 0; i < 6; ++i) a.rgba[(size_t(j) * kLato + size_t(i)) * 4 + 3] = 255;  // white, for the plain shapes
+    }
+    a.m.white_u = a.m.white_v = 3.0f / kLato;
+    int x = 10, y = 2, alta = 6;
+    if (Carattere(a, font, a.m.display, std::round(27.0f * scala * ridotto), x, y, alta) &&
+        Carattere(a, font, a.m.label, std::round(18.0f * scala * ridotto), x, y, alta)) {
+      a.m.scale = scala;
+      a.scala = scala;
+      ++a.versione;
+      return true;
+    }
+  }
+  return false;
+}
+
+constexpr uint32_t kBianco = Rgba(255, 255, 255), kGrigio = Rgba(176, 182, 190), kRosso = Rgba(214, 24, 40);
+
+void DisegnaContatore(ConstructorQuads& q, const AtlasMetricas& m, bool completo) {
+  char t[96];
+  const float w = completo ? 236.0f : 112.0f, h = completo ? 168.0f : 38.0f, x = 1280.0f - 20.0f - w, y = 208.0f;  // under the laps and the times, above the speedometer
+  q.Rectangulo(x, y, w, h, Rgba(10, 12, 16, 190), Rgba(10, 12, 16, 190));
+  const float fps = g_letto.fps;
+  // Green at 58 or more, yellow from 50, red below.
+  const uint32_t colore = !g_letto.valid ? kGrigio : fps >= 58.0f ? Rgba(92, 220, 120) : fps >= 50.0f ? Rgba(250, 204, 60) : Rgba(255, 92, 80);
+  q.Rectangulo(x, y, 4.0f, h, colore, colore);
+  std::snprintf(t, sizeof(t), "%.0f", g_letto.valid ? fps : 0.0f);
+  q.Texto(m.display, t, x + 62.0f, y + 28.0f, colore, 1.0f, false);
+  q.Texto(m.label, "FPS", x + 70.0f, y + 27.0f, kGrigio, 0.0f, false);
+  if (!completo) return;
+  std::snprintf(t, sizeof(t), "min %.0f", g_letto.fps_1pct_low);
+  q.Texto(m.label, t, x + w - 12.0f, y + 27.0f, kGrigio, 1.0f, false);
+  std::snprintf(t, sizeof(t), "GPU %.1f / 16.7 ms", g_letto.gpu_ms);
+  q.Texto(m.label, t, x + 14.0f, y + 52.0f, g_letto.gpu_ms > 16.7f ? Rgba(255, 92, 80) : kBianco, 0.0f, false);
+  std::snprintf(t, sizeof(t), "3D %dx%d", int(1280.0f * g_letto.dr_scale + 0.5f), int(720.0f * g_letto.dr_scale + 0.5f));
+  q.Texto(m.label, t, x + 14.0f, y + 75.0f, kBianco, 0.0f, false);
+  // Temperatures: white, yellow from 75 degrees, red from 85.
+  const auto gradi = [&](const char* nome, float valore, float dove) {
+    if (valore < 0.0f) {
+      std::snprintf(t, sizeof(t), "%s --", nome);
+    } else {
+      std::snprintf(t, sizeof(t), "%s %.0f C", nome, valore);
+    }
+    q.Texto(m.label, t, dove, y + 98.0f, valore < 0.0f ? kGrigio : valore >= 85.0f ? Rgba(255, 92, 80) : valore >= 75.0f ? Rgba(250, 204, 60) : kBianco,
+            0.0f, false);
+  };
+  const bool uno = g_misure.gradi_cpu >= 0.0f && g_misure.gradi_gpu < 0.0f;
+  gradi(uno ? "CHIP" : "CPU", g_misure.gradi_cpu, x + 14.0f);
+  if (!uno) gradi("GPU", g_misure.gradi_gpu, x + 124.0f);
+  // The cores the game can use: a bar each, with the number under it.
+  int quanti = 0;
+  for (const int c : g_misure.core) quanti += c >= 0;
+  if (!quanti) {
+    q.Texto(m.label, "CORE --", x + 14.0f, y + 124.0f, kGrigio, 0.0f, false);
+    return;
+  }
+  const float largo = (w - 24.0f) / float(quanti);
+  float bx = x + 14.0f;
+  for (const int c : g_misure.core) {
+    if (c < 0) continue;
+    const float alta = 34.0f * float(std::min(c, 100)) / 100.0f, bw = largo - 6.0f;
+    const uint32_t tinta = c >= 95 ? Rgba(255, 92, 80) : c >= 80 ? Rgba(250, 204, 60) : Rgba(92, 220, 120);
+    q.Rectangulo(bx, y + 108.0f, bw, 34.0f, Rgba(255, 255, 255, 36), Rgba(255, 255, 255, 36));
+    if (alta >= 1.0f) q.Rectangulo(bx, y + 142.0f - alta, bw, alta, tinta, tinta);
+    std::snprintf(t, sizeof(t), "%d", c);
+    q.Texto(m.label, t, bx + bw * 0.5f, y + 161.0f, kBianco, 0.5f, false);
+    bx += largo;
+  }
+}
+
+void DisegnaMenu(ConstructorQuads& q, const AtlasMetricas& m) {
+  constexpr float w = 660.0f, x = (1280.0f - w) / 2.0f, y = 145.0f, passo = 46.0f, h = 86.0f + passo * kRighe + 84.0f;
+  const int l = g_lingua;
+  q.Rectangulo(x, y, w, h, Rgba(12, 14, 18, 236), Rgba(20, 23, 29, 236));
+  q.Rectangulo(x, y, w, 5.0f, kRosso, Rgba(120, 10, 22));
+  q.Texto(m.display, l ? "PRESTAZIONI" : "PERFORMANCE", x + 28.0f, y + 50.0f, kBianco, 0.0f, false);
+  for (int i = 0; i < kRighe; ++i) {
+    const float ry = y + 76.0f + passo * float(i);
+    const bool scelta = i == g_riga;
+    if (scelta) q.Rectangulo(x + 14.0f, ry, w - 28.0f, passo - 4.0f, kRosso, Rgba(150, 14, 28));
+    const float base = ry + 28.0f;
+    q.Texto(m.label, kVoci[i].nome[l], x + 28.0f, base, scelta ? kBianco : kGrigio, 0.0f, false);
+    const char* valore = kVoci[i].testo[l][g_scelta[size_t(i)]];
+    if (i == kEsci && g_conferma) valore = l ? "ANCORA A" : "A AGAIN";
+    const bool frecce = scelta && i != kRipristina;
+    q.Texto(m.label, valore, x + w - 58.0f, base, kBianco, 1.0f, false);
+    if (frecce) {
+      q.Texto(m.label, "<", x + w - 58.0f - 128.0f, base, kBianco, 0.0f, false);
+      q.Texto(m.label, ">", x + w - 44.0f, base, kBianco, 0.0f, false);
+    }
+  }
+  const float fondo = y + 76.0f + passo * kRighe;
+  q.Texto(m.label, kVoci[g_riga].aiuto[l], x + 28.0f, fondo + 32.0f, kBianco, 0.0f, false);
+  q.Texto(m.label, l ? "B  chiudi e salva      Il gioco non si ferma: metti prima in pausa" : "B  close and save      The game does not stop: pause it first",
+          x + 28.0f, fondo + 66.0f, kGrigio, 0.0f, false);
+}
+}  // namespace
+
+bool Activo() { return g_aperto.load(std::memory_order_relaxed) || g_contatore.load(std::memory_order_relaxed); }
+
+// Once per frame, on the thread that records the drawing: the choices of the menu change here, never in the middle of a frame.
+void AlSwap(uint64_t ora_ns, float gpu_ms, float, float, float, float scala, uint32_t) {
+  std::lock_guard lock(g_mutex);
+  if (!g_da_applicare.empty()) Applica(g_da_applicare);
+  g_finestra.RegistrarSwap(ora_ns);
+  if (gpu_ms > 0.0f && gpu_ms < 200.0f) g_gpu = g_gpu == 0.0f ? gpu_ms : g_gpu * 0.9f + gpu_ms * 0.1f;
+  g_scala = scala;
+  g_ultimo_ns = ora_ns;
+}
+
+CuadroOverlay PrepararCuadro(uint32_t rt_w, uint32_t rt_h, int32_t gx, int32_t gy, uint32_t gw, uint32_t gh, bool) {
+  static Atlante atlante;
+  static ConstructorQuads q;
+  CuadroOverlay out;
+  if (!rt_w || !rt_h) return out;
+  if (!gw || !gh) {
+    gx = gy = 0;
+    gw = rt_w;
+    gh = rt_h;
+  }
+  const float scala = std::min(float(gw) / 1280.0f, float(gh) / 720.0f);
+  std::lock_guard lock(g_mutex);
+  if (!PreparaAtlante(atlante, scala)) return out;
+  if (g_ultimo_ns - g_testo_ns >= 250'000'000ull) {
+    g_testo_ns = g_ultimo_ns;
+    g_finestra.Calcular(0, g_letto.fps, g_letto.frame_ms, g_letto.fps_1pct_low, g_letto.valid);
+    g_letto.gpu_ms = g_gpu;
+    g_letto.dr_scale = g_scala;
+  }
+  q.Reiniciar(float(gx) + (float(gw) - 1280.0f * scala) * 0.5f, float(gy) + (float(gh) - 720.0f * scala) * 0.5f, scala, atlante.m);
+  if (g_scelta[kContatore]) DisegnaContatore(q, atlante.m, g_scelta[kContatore] == 2);
+  if (g_aperto) DisegnaMenu(q, atlante.m);
+  out.dibujar = q.index_count() > 0;
+  out.atlas_rgba = atlante.rgba.data();
+  out.atlas_w = out.atlas_h = kLato;
+  out.atlas_version = atlante.versione;
+  out.vertices = q.vertices();
+  out.vertex_count = q.vertex_count();
+  out.indices = q.indices();
+  out.index_count = q.index_count();
+  return out;
+}
+}  // namespace fh1::fps_overlay
+MENU_CPP
+python3 -I - "$app/switch2/dk/fm4_menu_font.h" <<'FONT' || { echo "Cannot write the font"; exit 1; }
+import base64, pathlib, sys
+b = base64.b64decode("""
+AAEAAAAMAIAAAwBAR1BPU0R2THUAACM0AAAAIEdTVUIfSCdrAAAjVAAAADBPUy8yWddedAAAHbwA
+AABgY21hcAAMANEAAB4cAAAANGdseWYG+tnGAAAAzAAAGipoZWFkGqgkZwAAG9wAAAA2aGhlYQxU
+Ai8AAB2YAAAAJGhtdHjbWhXSAAAcFAAAAYRsb2NhO3hCgQAAGxgAAADEbWF4cAB3AQgAABr4AAAA
+IG5hbWXWSLzrAAAeUAAABMJwb3N0/7gAMgAAIxQAAAAgAAUAAAAAAfQCvAADAAYACQAMAA8AABEh
+ESEBIRcDNycBEQcTJwcB9P4MAaT+rKrIqqoBkKqMqqoCvP1EAor//tT///4CAf7//tT//wACAFj/
++QDpArcAAwAPAAATAyMDEiY1NDYzMhYVFAYj2g1fDSEqKh8eKioeArf+GwHl/UIqHx8qKh8fKgAC
+ACICUAEgAx0AAwAHAAATByMnMwcjJ4kMTg3+DE4NAx3Nzc3NAAIAHwAAAywC5AAbAB8AAAEHMxUj
+ByM3IwcjNyM1MzcjNTM3MwczNzMHMxUhIwczApIlhJkobSjEKG0om7Almq8nbSfEJ20nhf75xCXE
+AcqtZLm5ublkrWS2tra2ZK0AAAMAPP+pAiADEAAkACsAMgAAJAYGBxUjNSYmNTMWFhc1LgI1NDY3
+NTMVFhYXIyYmJxUeAhUAFhc1BgYVEjY1NCYnFQIgMV9BQV50egMsKUNUO3ReQVhrB3oDKiNDVDr+
+kDEtKzPLMjEtlFg8BlFRCWRSJzMH3BEjTEJTbQlRUQhfUx8xCdgQI0tCAQ0uDsoFNCz+YzkoKC0O
+ywAFACr/8wLwAsUACwAPABgAJAAsAAASNjMyFhUUBiMiJjUlASMBBBUUMzI2NTQjADYzMhYVFAYj
+IiY1NhUUMzI1NCMqVUNDVVVDQ1UCYv5xcAGP/mc/HiE/AP9VQ0JVVUJDVVg/Pz8CclNTSUlUVEmP
+/UgCuDhXWCstV/5ZU1NJSVRUSVdXV1dXAAACACP/8wL5AscAJgAuAAAhJwYGIyImJjU0NjcmJjU0
+NjYzMhYWByM2JiMiBhUUFhcXNzMHBxckNycGFRQWMwJkVjJ2SUpyPlJRHRgvWDo7UykEcgEmISEp
+Hye4R3taGan+gki4dkw8VjIxNGFASHEhIz0lLkgqLU4wJSknHBs1Krd1mimoVE25L18zRQAAAQAi
+AlAAiQMdAAMAABMHIyeJDE4NAx3NzQABAHz/RgHRA6YADwAAFgI1NBI3MxUGAhUUEhcVI+VpcW52
+c3RsZ3ZcASKmqgEuYgtq/tidl/7magsAAQAb/0YBcAOmAA8AABc1NhI1NAInNTMWEhUUAgcvZ2x0
+c3ZucWliugtqARqXnQEoagti/tKqpv7eXgAAAQA/AWgBtQLgABEAAAEXBxcHJxcjNwcnNyc3Fycz
+BwGILYmJLnIVXBNyMIiILnUUXRYCp1AzM1JakZFcVTMxUlqSkgABAGYAagJkAmgACwAAASMVIzUj
+NTM1MxUzAmTKasrKasoBOc/PYM/PAAABAAX/dQDIAIkAAwAANwMjE8h5SkeJ/uwBFAD//wBXAToB
+8gGaAAIAYAAAAAEAMP/5AMEAiwALAAAWJjU0NjMyFhUUBiNaKiofHioqHgcqHx8qKh8fKgAAAQA9
+/1EBvQOwAAMAAAEBIwEBvf7wcAEPA7D7oQRfAAACADwAAgJEAuYACwAbAAASNjMyFhUUBiMiJjUk
+JiYjIgYGFRQWFjMyNjY1PHWPj3V1j491AZgVQD8/QBUUQT8/QRQCI8PDra/Fxa9RcEdHcFFUckZG
+clQAAQAtAAAA/QLZAAUAABM1MxEjES3QcwJxaP0nAnEAAQAyAAoCGQLoABoAADc+AjU0JiMiBgcj
+NjYzMhYVFAYGBwchFSE1e2BvSjk9O0ECbgODZW17SWVOLQE9/hqbU2t0OjxESz9yeXhkSIVpRShf
+UwAAAQAw//wCFgLqACsAABI2MzIWFhUUBgcVFhYVFAYGIyImJzMWFjMyNjU0JiMjNTM2NjU0JiMi
+BgcjQINmRmY0Qi47QjZqSmyLBW4ESj89QllcGhtRVT45OD4GbwKCaDJWNj5YDwQSX0o7XDVvaDVD
+QzVGO14BNDgwOTkqAAIALgAAAmUC0AAKAA0AADc1ATMRMxUjFSM1EwMzLgFQil1dcAXs7JhWAeL+
+K2OYmAHE/p8AAAEASgAAAkQC2wAgAAABIRU2NjMyFhYVFAYGIyImJzMWFjMyNjU0JiMiBgcjESEC
+Ev6xFVMvVGktOXFSbYQNbwtMOUdHSEYxQw9sAbgCd8ccJkhuPUpzQmxZLzdWR0hNMSoBpQACAEoA
+AAJEAusAGgAmAAAAJiMiBgc2NjMyFhYVFAYGIyImJjUQITIWFyMGBhUUFjMyNjU0JiMBuTo0T04C
+GmQ6QmU5N2xMZ3UvAQJkcwpptlVPRz9JR0UCXi55jCwwOWxLRm4/W6Z8AW5sT61JRUVRTkFEUQAA
+AQAoAAACCgLWAAYAAAEBIwEhNSECCv7qcwEZ/o4B4gKB/X8CdWEAAAMAPf/uAkIC5gAaACYAMgAA
+EjU0NjYzMhYWFRQGBxYWFRQGBiMiJiY1NDY3JCYjIgYVFBYzMjY1BgYVFBYzMjY1NCYjTzZsTk1t
+NjkvOUJCdktLdUJCOAELRj08Rkk5OUrFU1BFRE9RQgGxcDZaNTVaNjhVFxVfQEFkNjZkQUFeFc48
+PDkyP0AyyEE9OUdIODxCAAACAE0AAQI6AuoAGgAmAAA2FjMyNjUGBiMiJiY1NDYzMhYVFAYGIyIm
+JzM2NjU0JiMiBhUUFjPUQjhHQhhXM0FqPYFxiHMral5rdAdpu0VJPz9JR0iUNHCHIiU1aUtug7W7
+gaRUcFWqSz5FTU9APU///wAw//kAwQIvACIADwAAAAcADwAAAaT//wAg/3UA4wIvACcADwAWAaQA
+AgANGwAAAQBiAIYB2AJMAAUAACUnNzMHFwFI5uaQ5+eG4+Pj4wACAHkAyAKNAgsAAwAHAAABFSE1
+BRUhNQKN/ewCFP3sAgtgYONgYAAAAQBwAIYB5gJMAAUAABMzFwcjN3CQ5uaQ5wJM4+PjAAACACj/
++QHnAsEAFwAjAAAAFhUUBiMHIyczMjY1NCYjIgYVIzQ2NjMCJjU0NjMyFhUUBiMBbHuAagRjBSFh
+Zz02Nj5rNmVDXyoqHx4qKh4CwXBhZWZPnTRJNTw6NDxeNP04Kh8fKiofHyoAAgBG/zUDuwKGADkA
+RwAAABYWFRQGBiMiJicGBiMiJjU0NjYzMhc3MwMGFRQWMzI2NjU0JiMiBgYVFBYzMjcXBiMiJiY1
+NDY2MwI2NjU0JiMiBgYVFBYzAr6mVzdnRjM6Bx9eM01XP3JHVyMJYzIDFRsmNhuUjXa7apiNX0cP
+W3FtpFqF7JVMRSg1MCtBIy4vAoZUl2RQklwtKSguXVBMhE87Mv7iFRAaGktuNH+GcMR4gIYjTCdS
+l2SP7In9yzFRLjA9NVQuLzcAAAIAIgAAApgCuAAHAAoAACUhByMTMxMjJwMDAe7+3TJ3+YT5eFJx
+co6OArj9SOsBQ/69AAADAEsAAAJFArcAEAAZACIAAAAWFRQGBiMhESEyFhYVFAYHJTMyNjU0JiMj
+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
+soF3cHeysoF3cHcBF/7pu7sBDwEYu7sAAAEACv79AjsCJwAHAAABASMTAzMTEwI7/q52cNl/m6EC
+J/zWAQwCHv5cAaQAAQAsAAABqgInAAkAADczFSE1EyM1IRWw+v6C+/sBfl1dXQFtXV0AAAEAfv9E
+AaoDqAAxAAATNjY1NCcmNTQ2MzMVIyIGFRQWFxYVFAYHFRYWFRQHBgYVFBYzMxUjIiY1NDc2NTQm
+J34wMwgJU0RDLCAfBgEJMzU1MwkBBh8gLENEUwkIMzABoQUwJyRgWjZHUGMdIBhQEVw6M0QLAgtE
+MzpcEVAYIB1jUEc2WmAkJzAFAAEAaf+PANsDIQADAAAXIxEz23JycQOSAAEAWv9EAYYDqAAxAAAA
+BhUUFxYVFAYjIzUzMjY1NCYnJjU0Njc1JiY1NDc2NjU0JiMjNTMyFhUUBwYVFBYXFQFWMwgJU0RD
+LCAfBgEJMzU1MwkBBh8gLENEUwkIMzABRjAnJGBaNkdQYx0gGFARXDozRAsCC0QzOlwRUBggHWNQ
+RzZaYCQnMAVWAAEAJADsAgUBkwAZAAASNjMyFhcWFjMyNjczBgYjIiYnJiYjIgYHIzNSPhwrHBkd
+EhknBFMPUz4cKhwWIBIaJwRSAUJREhIPDiEeVFESEg8OIR4AAAEAVwE6AfIBmgADAAABFSE1AfL+
+ZQGaYGAAAAABAAAAYQCQAAwAdQAGAAEAAAAAAAAAAAAAAAAAAwACAAAAJgAmAEQAVwCHANQBGQFg
+AW0BigGoAcoB3wHtAfUCCwIbAkcCVgKAAr4C2QMLA0YDWgOkA9wD6AP0BAQEGAQoBF0EwgTcBRMF
+QQVkBXoFjgXCBdsF6AYEBh4GLQZJBl8GkAazBusHEwdUB2YHhwecB7oH1AfqB/8IEQggCDEIQwhQ
+CF0IkwjJCPMJKQlbCXgJvgnhCf4KJAo7CkgKfgqhCtALBgs8C1MLkwuxC9QL5gwEDB4MNAxIDI0M
+mQzeDQgNFQABAAAABAEGZSvBql8PPPUAAwPoAAAAANikqcIAAAAA2xY2zP3n/boJ7AQ1AAAABwAC
+AAAAAAAAAfQAAAEEAAABQQBYAUMAIgNoAB8CigA8AxoAKgL5ACMArAAiAewAfAHsABsB+AA/AsoA
+ZgDhAAUCSQBXAPEAMAICAD0CgQA8AV4ALQJBADICUgAwAocALgJ/AEoCggBKAjAAKAJ+AD0CewBN
+APUAMAEwACACZABiAwYAeQJOAHACGgAoBAEARgK5ACICdgBLAwUAJQLFAEsCDABLAgMASwMFACUC
+wQBLAQgASwI0ACwCeQBLAbwASwNyAEsC0QBLAxAAJQJTAEsDEwAlAngASwJcADoCNAAnArIASgK2
+ABMD5wATApQAMgJdAA8CLgAyAeUAlALNAKQB5ACAAo4AJAMeAH4A/gAKAqYAJQKmAEsCWAAlAqYA
+JQJpACUBTAAYAqYAJQKJAEsBCAA8AQj/5AIqAEsBCABLBA8ASwKJAEsCfgAmAqYASwKmACUBgABL
+AhYALQF0ABwCiQBGAkAACgM5AAoB8wAKAkYACgHXACwCBAB+AUQAaQIEAFoCKQAkAkkAVwABAAAE
+Gv6iAGQJ1v3n+VUJ7AABAAAAAAAAAAAAAAAAAAAAYQAEA1sB9AAFAAACigJYAAAASwKKAlgAAAFe
+ADIBSgAAAAAGAAAAAAAAAAAAAAEAAAAAAAAAAAAAAABJVEZPAMAAIAB+BBr+ogBkBG8CcwAAAAEA
+AAAAAicCuQAAACAABAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAfv//AAAAIP//
+/+EAAQAAAAAAAAAPALoAAwABBAkAAACiAAAAAwABBAkAAQAcAKIAAwABBAkAAgAOAL4AAwABBAkA
+AwA6AMwAAwABBAkABAAcAKIAAwABBAkABQAKAQYAAwABBAkABgAcARAAAwABBAkACAAmASwAAwAB
+BAkACQBcAVIAAwABBAkACwA6Aa4AAwABBAkADQEiAegAAwABBAkADgA2AwoAAwABBAkAEAAOA0AA
+AwABBAkAEQAMA04AAwABBAkAEwCuA1oAQwBvAHAAeQByAGkAZwBoAHQAIAAyADAAMgAwACAAVABo
+AGUAIABQAG8AcABwAGkAbgBzACAAUAByAG8AagBlAGMAdAAgAEEAdQB0AGgAbwByAHMAIAAoAGgA
+dAB0AHAAcwA6AC8ALwBnAGkAdABoAHUAYgAuAGMAbwBtAC8AaQB0AGYAbwB1AG4AZAByAHkALwBQ
+AG8AcABwAGkAbgBzACkAUABvAHAAcABpAG4AcwAgAE0AZQBkAGkAdQBtAFIAZQBnAHUAbABhAHIA
+SQBUAEYATwA7ACAAUABvAHAAcABpAG4AcwAgAE0AZQBkAGkAdQBtADsAIAA0AC4AMAAwADQAYgA4
+ADQALgAwADAANABQAG8AcABwAGkAbgBzAC0ATQBlAGQAaQB1AG0ASQBuAGQAaQBhAG4AIABUAHkA
+cABlACAARgBvAHUAbgBkAHIAeQBOAGkAbgBhAGQAIABLAGEAbABlACAAKABEAGUAdgBhAG4AYQBn
+AGEAcgBpACkALAAgAEoAbwBuAG4AeQAgAFAAaQBuAGgAbwByAG4AIAAoAEwAYQB0AGkAbgApAGgA
+dAB0AHAAcwA6AC8ALwBpAG4AZABpAGEAbgB0AHkAcABlAGYAbwB1AG4AZAByAHkALgBjAG8AbQBU
+AGgAaQBzACAARgBvAG4AdAAgAFMAbwBmAHQAdwBhAHIAZQAgAGkAcwAgAGwAaQBjAGUAbgBzAGUA
+ZAAgAHUAbgBkAGUAcgAgAHQAaABlACAAUwBJAEwAIABPAHAAZQBuACAARgBvAG4AdAAgAEwAaQBj
+AGUAbgBzAGUALAAgAFYAZQByAHMAaQBvAG4AIAAxAC4AMQAuACAAVABoAGkAcwAgAGwAaQBjAGUA
+bgBzAGUAIABpAHMAIABhAHYAYQBpAGwAYQBiAGwAZQAgAHcAaQB0AGgAIABhACAARgBBAFEAIABh
+AHQAOgAgAGgAdAB0AHAAcwA6AC8ALwBzAGMAcgBpAHAAdABzAC4AcwBpAGwALgBvAHIAZwAvAE8A
+RgBMAGgAdAB0AHAAcwA6AC8ALwBzAGMAcgBpAHAAdABzAC4AcwBpAGwALgBvAHIAZwAvAE8ARgBM
+AFAAbwBwAHAAaQBuAHMATQBlAGQAaQB1AG0JOAktCUAAIAkuCSgJQQk3CU0JLwlLCQIAIAkVCUsA
+IAkXCUwJMAk1ACAJFAkwACAJBQknCT8JFQk+CTAJSwkCACAJFQlHACAJLgk+CS4JMglHACAJLglH
+CQIAIAkcCSgJTQkuCRwJPgkkACAJOAlNCTUJJAkoCU0JJAlNCTAJJAk+ACAJFAkwACAJOAkuCT4J
+KAkkCT4AIAkqCU0JMAk+CSoJTQkkACAJOQlICWQAAAADAAAAAAAA/7UAMgAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAEAAAAKABwAHgABREZMVAAIAAQAAAAA//8AAAAAAAAAAQAAAAoALAAuAANERkxUABRk
+ZXYyAB5kZXZhAB4ABAAAAAD//wAAAAAAAAAAAAA=
+""")
+righe = [','.join(map(str, b[i:i + 32])) + ',' for i in range(0, len(b), 32)]
+pathlib.Path(sys.argv[1]).write_text('#pragma once\ninline constexpr unsigned char kFm4Font[] = {\n' + '\n'.join(righe) + '\n};\n')
+FONT
 
 mkdir -p "$app/switch2"
 cat > "$app/switch2/CMakeLists.txt" <<'CMAKE'
@@ -1193,7 +1922,11 @@ foreach(tree IN ITEMS default speech xmedia)
 endforeach()
 
 # --- step 3: the NRO ---
-add_executable(fm4nx main.cpp static_modules.cpp "${CMAKE_CURRENT_BINARY_DIR}/hook_vuoti.cpp")
+add_executable(fm4nx main.cpp ritorno_hbmenu.cpp static_modules.cpp "${CMAKE_CURRENT_BINARY_DIR}/hook_vuoti.cpp")
+set_source_files_properties(ritorno_hbmenu.cpp PROPERTIES COMPILE_OPTIONS -fno-lto SKIP_PRECOMPILE_HEADERS ON)
+target_link_options(fm4nx PRIVATE "-Wl,--wrap=__nx_exit" "-Wl,--wrap=dkDeviceCreate" "-Wl,--wrap=dkQueueCreate"
+                    "-Wl,--wrap=dkSwapchainCreate" "-Wl,--wrap=atexit"
+                    "-Wl,--wrap=dkMemBlockCreate" "-Wl,--wrap=dkMemBlockDestroy")
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/hook_vuoti.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/hook_vuoti.py"
             "${IMAGE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/hook_vuoti.cpp"
@@ -1231,7 +1964,7 @@ target_include_directories(lsfg_deko3d BEFORE PRIVATE ${GPU_INCLUDES})
 target_compile_features(lsfg_deko3d PUBLIC cxx_std_20)
 file(GLOB DK_SOURCES "${FH1SRC}/src/renderer/*.cpp")
 list(FILTER DK_SOURCES EXCLUDE REGEX "/(fh1_dk_glsl|fh1_dk_destinos|fh1_dk_dibujos|fh1_dk_texturas|fh1_nativo_shaders|fh1_dk_shaders)\\.cpp$")
-target_sources(fm4nx PRIVATE ${DK_SOURCES} dk/fh1_dk_graphics.cpp dk/dk_vuoti.cpp
+target_sources(fm4nx PRIVATE ${DK_SOURCES} dk/fh1_dk_graphics.cpp dk/dk_vuoti.cpp dk/fm4_menu.cpp
     dk/fh1_dk_destinos.cpp dk/fh1_dk_dibujos.cpp dk/fh1_dk_texturas.cpp dk/fh1_nativo_shaders.cpp dk/fh1_dk_shaders.cpp
     "${FH1SRC}/app/src/fh1_dk_apoyo.cpp" "${FH1SRC}/app/src/live/readback_wait.cpp")
 target_include_directories(fm4nx PRIVATE "${FH1SRC}/src/renderer" "${FH1SRC}/app/src" "${FH1SRC}/app/pinyon/src"
@@ -1249,7 +1982,7 @@ if(FM4_LTO)
     target_link_options(fm4nx PRIVATE "-flto=${FM4_LTO_JOBS}" -flto-partition=balanced -O3 -fno-strict-aliasing
         -ffp-contract=off -mearly-ra=none -mno-outline-atomics)
 endif()
-rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.50" ICON "${ICONA}")
+rexglue_switch_add_nro(fm4nx NAME "Forza Motorsport 4" AUTHOR "paskale - Thanks to: i2kiselev, HDErick, KazekiKitten, arcanite24, Tom Clay" VERSION "0.0.68" ICON "${ICONA}")
 CMAKE
 cat > "$app/switch2/main.cpp" <<'MAINCPP'
 // FM4 for Switch 2: starts the game and writes the log.
@@ -1258,6 +1991,7 @@ cat > "$app/switch2/main.cpp" <<'MAINCPP'
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <set>
 #include <string>
 #include <memory>
@@ -1284,6 +2018,9 @@ cat > "$app/switch2/main.cpp" <<'MAINCPP'
 #include "fm4_static_recomp_init.h"
 #include "fh1_dk_graphics.h"
 #include "live/readback_wait.h"
+#include "dk/fm4_menu.h"
+#include "ritorno_hbmenu.h"
+#include <rex/input/input_system.h>
 #include <rex/kernel/xboxkrnl/io.h>
 #include <switch.h>
 #include <pthread.h>
@@ -1333,7 +2070,7 @@ void FileAperto(std::string_view percorso) {
     }
   }
   if (g_miniatura_disegno.load() || g_miniatura_attesa.load() != 1) return;
-  if (p.find("\\thumbnails\\thumbnail_") != std::string::npos) ChiudiMiniatura("salvata");
+  if (p.find("\\thumbnails\\thumbnail_") != std::string::npos) ChiudiMiniatura("saved");
 }
 }  // namespace
 void Fm4ThumbnailRenderStart() {
@@ -1372,6 +2109,36 @@ void Fm4MainLoopStep(PPCRegister& r30, PPCRegister&) {
   g_ms_menu.fetch_add(r30.u32, std::memory_order_relaxed);
 }
 
+// The game waits for the GPU by polling, with a delay hint that on the Xbox 360 left the core to its other thread. Here the hint does
+// nothing, so one of the six cores ran at 100 % all the time. As in the PC version (i2kiselev, src/fence_wait.h, BSD 3-Clause; issue
+// 111): a wait polls for 50 microseconds, then sleeps 100 at a time until the game's own check ends it. With the file
+// no-wait-sleep.txt next to the game: as before.
+void Fm4GuestFenceWait() {
+  static const bool attivo = [] {
+    std::error_code error;
+    const bool si = !std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-wait-sleep.txt", error);
+    REXLOG_INFO("GPU WAIT: {}", si ? "sleeps" : "polls (no-wait-sleep.txt)");
+    return si;
+  }();
+  static const u64 al_secondo = armGetSystemTickFreq();
+  thread_local u64 inizio = 0, ultimo = 0;
+  u64 ora = armGetSystemTick();
+  if (ora - ultimo > al_secondo / 50'000) inizio = ora;  // more than 20 microseconds since the last turn: a new wait
+  ultimo = ora;
+  if (!attivo || ora - inizio <= al_secondo / 20'000) return;
+  svcSleepThread(100'000);
+  ultimo = armGetSystemTick();
+  thread_local u64 dormito = 0, dal = 0;
+  dormito += ultimo - ora;
+  if (!dal) dal = ora;
+  if (ultimo - dal > al_secondo * 10) {
+    REXLOG_INFO("GPU WAIT: {:.0f} % of the last {:.0f} s asleep instead of polling", 100.0 * double(dormito) / double(ultimo - dal),
+                double(ultimo - dal) / double(al_secondo));
+    dormito = 0;
+    dal = ultimo;
+  }
+}
+
 // The showroom, photo mode, Autovista and the pre-race screen ask for every second frame (30 fps): here all of them (60), as in the
 // PC version. With the file scenes-30.txt next to the game the Xbox 360 pace stays.
 void Fm4PresentInterval(PPCRegister& r4) {
@@ -1403,6 +2170,170 @@ void Fm4SplashIntroOption(PPCRegister& r23) {
   if (!video) {
     *rex::system::kernel_state()->memory()->TranslateVirtual<uint8_t*>(r23.u32 + 0xB5C) = 1;
   }
+}
+
+// EXIT GAME in the main menu, in the place of MARKETPLACE (the Xbox shop, which needs its servers). The way of the PC version's
+// "EXIT TO DESKTOP" (i2kiselev, src/main_menu.cpp): the game's own labels and its own YES / NO box.
+namespace esci {
+namespace {
+// Addresses of the game, from config/rexglue/guest-addresses.toml and the translated code.
+constexpr uint32_t kMenuScelta = 0x82611520;  // the main menu's screen: "an item was chosen" (screen, 2, sender, action)
+constexpr uint32_t kFaiStringa = 0x822B1AE8, kFaiEtichetta = 0x82971220, kFaiRisposta = 0x824EDDE8, kMostraSiNo = 0x824EF660;
+constexpr uint32_t kCercaTesto = 0x823A4780, kTabella = 0x8200A364, kSuono = 0x82E025D4, kVtable = 0x8204649C;
+constexpr uint32_t kAzioneMarketplace = 2, kEventoScelta = 2;
+constexpr uint32_t kChiaveTitolo = 0x7159, kChiaveDomanda = 0x715A;  // free keys, those of the PC version
+constexpr uint32_t kFinestra = 0x7E570000, kSi = 0x7E570001, kNo = 0x7E570002;
+
+std::atomic<uint32_t> g_chiesto{0};    // the screen that asked for the box: shown at the next turn of the interface
+std::atomic<uint32_t> g_schermata{0};  // the screen the box is on
+std::atomic<PPCFunc*> g_originale{nullptr};
+std::function<void()> g_chiudi;  // set before the game starts
+
+bool Valido(uint32_t p) { return p >= 0x10000 && p < 0x9F000000 && (p & 3) == 0; }
+uint32_t Leggi(const uint8_t* base, uint32_t a) {
+  uint32_t v;
+  std::memcpy(&v, base + a, 4);
+  return __builtin_bswap32(v);
+}
+void Scrivi(uint8_t* base, uint32_t a, uint32_t v) {
+  v = __builtin_bswap32(v);
+  std::memcpy(base + a, &v, 4);
+}
+// Calls a function of the game from a hook: on a copy of the registers and below the given stack.
+template <typename Prepara>
+uint32_t Chiama(PPCContext& ctx, uint8_t* base, uint32_t pila, uint32_t indirizzo, Prepara prepara) {
+  PPCFunc* const funzione = rex::runtime::ResolveIndirectFunction(indirizzo);
+  const uint32_t csr = ctx.fpscr.csr;
+  PPCContext copia = ctx;
+  copia.dispatch_address = 0;
+  copia.lr = 0;
+  copia.r1.u32 = pila - 0x100;
+  prepara(copia);
+  funzione(copia, base);
+  ctx.fpscr.csr = csr;
+  ctx.fpscr.setcsr(csr);
+  return copia.r3.u32;
+}
+// Lets go of the object whose address is in this word.
+void Lascia(PPCContext& ctx, uint8_t* base, uint32_t pila, uint32_t parola) {
+  const uint32_t oggetto = Leggi(base, parola);
+  if (!Valido(oggetto)) return;
+  const uint32_t vtable = Leggi(base, oggetto);
+  const uint32_t funzione = vtable >= 0x82000000 && vtable < 0x83000000 ? Leggi(base, vtable + 8) : 0;
+  if (funzione < 0x82000000 || funzione >= 0x83000000) return;
+  Chiama(ctx, base, pila, funzione, [&](PPCContext& c) { c.r3.u64 = oggetto, c.r4.u64 = 0; });
+}
+// The label with one of our texts, in the word `etichetta` (`stringa`: a word for the string it is made from).
+void Etichetta(PPCContext& ctx, uint8_t* base, uint32_t pila, uint32_t stringa, uint32_t etichetta, uint32_t chiave) {
+  Scrivi(base, stringa, 0);
+  Scrivi(base, etichetta, 0);
+  Chiama(ctx, base, pila, kFaiStringa, [&](PPCContext& c) { c.r3.u64 = stringa, c.r4.u64 = kTabella, c.r5.u64 = chiave; });
+  Chiama(ctx, base, pila, kFaiEtichetta, [&](PPCContext& c) { c.r3.u64 = etichetta, c.r4.u64 = stringa; });
+}
+uint32_t Testo(std::u16string_view testo) {  // in the game's memory, for good
+  auto* const memoria = rex::system::kernel_state()->memory();
+  const uint32_t indirizzo = memoria->SystemHeapAlloc(uint32_t(2 * (testo.size() + 1)));
+  uint8_t* const host = memoria->virtual_membase() + indirizzo;
+  for (size_t i = 0; i <= testo.size(); ++i) {
+    const char16_t c = i < testo.size() ? testo[i] : u'\0';
+    host[2 * i] = uint8_t(c >> 8);
+    host[2 * i + 1] = uint8_t(c);
+  }
+  return indirizzo;
+}
+
+// Stands in for the game's function in its table: only our item is taken, the rest goes on as before.
+void Scelta(PPCContext& __restrict ctx, uint8_t* base) {
+  if (ctx.r4.u32 == kEventoScelta && ctx.r6.u32 == kAzioneMarketplace && Valido(ctx.r3.u32) && Leggi(base, ctx.r3.u32) == kVtable) {
+    REXLOG_INFO("EXIT ITEM: chosen");
+    g_chiesto = ctx.r3.u32;
+    return;
+  }
+  g_originale.load()(ctx, base);
+}
+
+void Domanda(PPCContext& ctx, uint8_t* base, uint32_t pila, uint32_t schermata) {
+  const uint32_t s = pila - 0x1C0;
+  std::memset(base + s, 0, 0x60);
+  const uint32_t si = s, no = s + 0x20, dati_si = s + 0x40, dati_no = s + 0x48, titolo = s + 0x50, domanda = s + 0x58;
+  Scrivi(base, dati_si, schermata);
+  Scrivi(base, dati_si + 4, kSi);
+  Scrivi(base, dati_no, schermata);
+  Scrivi(base, dati_no + 4, kNo);
+  Etichetta(ctx, base, s, titolo, titolo + 4, kChiaveTitolo);
+  Etichetta(ctx, base, s, domanda, domanda + 4, kChiaveDomanda);
+  Chiama(ctx, base, s, kFaiRisposta, [&](PPCContext& c) { c.r3.u64 = si, c.r4.u64 = dati_si; });
+  Chiama(ctx, base, s, kFaiRisposta, [&](PPCContext& c) { c.r3.u64 = no, c.r4.u64 = dati_no; });
+  Chiama(ctx, base, s, kMostraSiNo, [&](PPCContext& c) {
+    c.r3.u64 = schermata, c.r4.u64 = domanda + 4, c.r5.u64 = titolo + 4, c.r6.u64 = si, c.r7.u64 = no;
+    c.r8.u64 = Leggi(base, kSuono), c.r9.u64 = 0;
+  });
+  // With the number 0 the screen would take the answer for a sign-in and build the menu again.
+  if (const uint32_t finestra = Leggi(base, schermata + 0xBC); Valido(finestra)) Scrivi(base, finestra + 4, kFinestra);
+  for (const uint32_t parola : {titolo + 4, titolo, domanda + 4, domanda, si + 0x1C, no + 0x1C}) Lascia(ctx, base, s, parola);
+}
+}  // namespace
+
+// Before the game starts, once its functions are in the table.
+void Collega(std::function<void()> chiudi) {
+  g_chiudi = std::move(chiudi);
+  auto* const tabella = rex::system::kernel_state()->function_dispatcher();
+  PPCFunc* const originale = tabella->GetFunction(kMenuScelta);
+  g_originale = originale;
+  const bool ok = originale && tabella->SetFunction(kMenuScelta, &Scelta);
+  if (!ok) g_originale = nullptr;
+  REXLOG_INFO("EXIT ITEM: {}", ok ? "ready" : "not available, the menu keeps MARKETPLACE");
+}
+}  // namespace esci
+
+// The main menu is adding MARKETPLACE: its label (in r1 + 120) becomes ours. False: the item goes in.
+bool Fm4MainMenuMarketplaceItem(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
+  if (!esci::g_originale.load()) return false;
+  const uint32_t etichetta = r1.u32 + 120, pila = r1.u32 - 0x140;
+  esci::Lascia(ctx, base, pila, etichetta);
+  esci::Etichetta(ctx, base, pila, pila, etichetta, esci::kChiaveTitolo);
+  esci::Lascia(ctx, base, pila, pila);
+  REXLOG_INFO("EXIT ITEM: in the menu");
+  return false;
+}
+// The game looks for a text by its key.
+bool Fm4GraphicsOptionText(PPCContext& ctx, uint8_t* base, PPCRegister& r1, PPCRegister& r3, PPCRegister& r4) {
+  const uint32_t chiave = r4.u32 & 0xFFFF;
+  if (chiave != esci::kChiaveTitolo && chiave != esci::kChiaveDomanda) return false;
+  thread_local bool dentro = false;  // the search below comes back here
+  if (dentro) return false;
+  dentro = true;
+  const uint32_t suo = esci::Chiama(ctx, base, r1.u32, esci::kCercaTesto, [&](PPCContext& c) { c.r3.u64 = r3.u32, c.r4.u64 = r4.u32; });
+  dentro = false;
+  if (suo && (base[suo] || base[suo + 1])) {  // the game has a text of its own under this key
+    r3.u64 = suo;
+    return true;
+  }
+  static const uint32_t titolo = esci::Testo(fm4::menu::Italiano() ? u"ESCI DAL GIOCO" : u"EXIT GAME");
+  static const uint32_t domanda = esci::Testo(fm4::menu::Italiano() ? u"Vuoi uscire dal gioco e tornare alla Home?" : u"Do you want to quit to the HOME Menu?");
+  r3.u64 = chiave == esci::kChiaveTitolo ? titolo : domanda;
+  return true;
+}
+// Once per turn of the interface, on the game's thread.
+void Fm4MainMenuFrame(PPCContext& ctx, uint8_t* base, PPCRegister& r1) {
+  if (!esci::g_chiesto.load(std::memory_order_relaxed)) return;
+  const uint32_t schermata = esci::g_chiesto.exchange(0);
+  // Only with the menu still there and nothing on top of it.
+  if (!esci::Valido(schermata) || esci::Leggi(base, schermata) != esci::kVtable || base[schermata + 0x239] != 0 || base[schermata + 272] != 0 ||
+      esci::Leggi(base, schermata + 0xB4) != 0) {
+    REXLOG_INFO("EXIT ITEM: the menu is busy, no question");
+    return;
+  }
+  esci::g_schermata = schermata;
+  esci::Domanda(ctx, base, r1.u32, schermata);
+  REXLOG_INFO("EXIT ITEM: question shown");
+}
+// A button of a box was pressed: true for ours, that the screen must not see.
+bool Fm4ScreenAnswer(PPCRegister& r3, PPCRegister& r4) {
+  if ((r4.u32 != esci::kSi && r4.u32 != esci::kNo) || r3.u32 != esci::g_schermata.load()) return false;
+  REXLOG_INFO("EXIT ITEM: {}", r4.u32 == esci::kSi ? "yes" : "no");
+  if (r4.u32 == esci::kSi && esci::g_chiudi) esci::g_chiudi();
+  return true;
 }
 
 // Steps logged by the translated code (see FM4NULL in the script).
@@ -1462,6 +2393,7 @@ class Fm4NxApp : public rex::ReXApp {
   }
 
   void OnPreSetup(rex::RuntimeConfig& config) override {
+    const std::string budget = rex::cvar::GetFlagByName("fh1_dk_dr_ms"), scaler = rex::cvar::GetFlagByName("fh1_upscale");
     // With the file fsr.txt next to the game: variable 3D resolution (75-100 %) and FSR 1 upscaling.
     std::error_code errore_fsr;
     const bool fsr = std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "fsr.txt", errore_fsr);
@@ -1483,6 +2415,16 @@ class Fm4NxApp : public rex::ReXApp {
     } else {
       REXLOG_INFO("FSR: off");
     }
+    // The choices made in the menu (L + R + Minus) win over the files.
+    // The menus are in English. With true: in Italian on a console set to Italian.
+    constexpr bool kConsoleLanguage = false;
+    bool italiano = false;
+    if (u64 lingua = 0; kConsoleLanguage && R_SUCCEEDED(setInitialize())) {
+      if (R_SUCCEEDED(setGetSystemLanguage(&lingua))) italiano = std::strncmp(reinterpret_cast<const char*>(&lingua), "it", 2) == 0;
+      setExit();
+    }
+    fm4::menu::Prepara((rex::filesystem::GetExecutableFolder() / "menu-choices.txt").string(), fsr, !c_e("no-smaa.txt"), righe > 720, budget,
+                       scaler, italiano);
     // With the file safe-mode.txt: no shortcuts on shaders, constants and geometry (slower, only for debugging).
     if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "safe-mode.txt", errore_fsr)) {
       for (const char* nome : {"fh1_dk_vs_especializar", "fh1_dk_vs_especializar_entradas", "fh1_dk_vs_salidas",
@@ -1496,7 +2438,15 @@ class Fm4NxApp : public rex::ReXApp {
     }
     if (fh1nx::Deko3dActivo()) {
       config.graphics = std::make_unique<fh1nx::Deko3dGraphicsSystem>();
-      REXLOG_INFO("graphics: FH1 renderer, FM4 version 50");
+      REXLOG_INFO("graphics: FH1 renderer, FM4 version 68");
+      {
+        // A second start from hbmenu finds the threads that the first left parked in this process: fewer free threads.
+        // svcGetInfo only, as hbloader does: the resource limit calls are not allowed to this process and end it.
+        u64 liberi = 0, usata = 0;
+        svcGetInfo(&liberi, InfoType_FreeThreadCount, CUR_PROCESS_HANDLE, 0);
+        svcGetInfo(&usata, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+        REXLOG_INFO("START: {} free threads in the process, memory used {} MB", liberi, usata >> 20);
+      }
       REXLOG_INFO("link-time optimization: {}", FM4_SPINTA ? "yes" : "no");
       if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "no-log.txt", errore_fsr)) {
         REXLOG_INFO("LOG: only errors from here on (no-log.txt)");
@@ -1506,8 +2456,107 @@ class Fm4NxApp : public rex::ReXApp {
   }
 
   // Every 5 seconds logs that the app is alive and where each thread of the game is.
+  // EXIT in our menu and in the game's. To hbmenu: ritorno_hbmenu.cpp.
+  void Esci(bool hbmenu) {
+    app_context().CallInUIThreadDeferred([this, hbmenu] {
+      REXLOG_INFO("EXIT: {}", hbmenu ? "hbmenu" : "HOME menu");
+      rex::FlushLogging();
+      if (hbmenu) {
+        fm4::ritorno::Guardia();
+        OnShutdown();
+        runtime()->kernel_state()->TerminateTitle();
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        const int vivi = fm4::ritorno::Vivi();
+        const bool pochi = vivi <= fm4::ritorno::kMassimo;
+        REXLOG_INFO("EXIT: {} threads still alive, {}", vivi, pochi ? "back to hbmenu" : "too many for hbmenu: to the HOME menu");
+        rex::FlushLogging();
+        if (pochi) fm4::ritorno::Torna();
+        fm4::ritorno::Chiudi();
+      }
+      // The console is asked to end the application while everything is still running. Closing the window first, as the SDK does, takes
+      // the GPU and the services away from threads that are still using them: black screen, then "an error occurred".
+      const Result esito = serviceDispatch(appletGetServiceSession_SelfController(), 0);  // ISelfController::Exit
+      if (R_SUCCEEDED(esito)) svcSleepThread(15'000'000'000);  // the console closes the game here
+      REXLOG_WARN("EXIT: the console did not close the application (0x{:X})", esito);
+      if (window()) window()->RequestClose();
+    });
+  }
+
+  // Temperatures and load of the cores, once a second and only while the DETAILED counter is on.
+  static void Sensori(std::stop_token stop) {
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2B);  // it works for microseconds: ahead of the game, or a full core would never answer
+    s32 preferito = 0;
+    u64 maschera = 0, permessi = 0;
+    svcGetThreadCoreMask(&preferito, &maschera, CUR_THREAD_HANDLE);
+    svcGetInfo(&permessi, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0);
+    TsSession cpu{}, gpu{}, chip{};  // 0x41000401 and 0x41000402: the CPU and GPU groups of the Switch 2 (older libraries have no name for them)
+    bool provato = false, c_cpu = false, c_gpu = false, c_chip = false;
+    const auto leggi = [](bool c_e, TsSession& s) {
+      float v = -1.0f;
+      return c_e && R_SUCCEEDED(tsSessionGetTemperature(&s, &v)) && v > 0.0f && v < 130.0f ? v : -1.0f;
+    };
+    std::array<u64, 8> fermo{}, quando{};
+    bool detto = false;
+    while (!stop.stop_requested()) {
+      if (!fm4::menu::ServonoMisure()) {
+        quando = {};
+        for (int i = 0; i < 5 && !stop.stop_requested(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        continue;
+      }
+      if (!provato) {
+        provato = true;
+        if (const Result esito = tsInitialize(); R_SUCCEEDED(esito)) {
+          c_cpu = R_SUCCEEDED(tsOpenSession(&cpu, 0x41000401u));
+          c_gpu = R_SUCCEEDED(tsOpenSession(&gpu, 0x41000402u));
+          c_chip = R_SUCCEEDED(tsOpenSession(&chip, TsDeviceCode_LocationExternal));
+        } else {
+          REXLOG_WARN("SENSORS: no temperatures (0x{:X})", esito);
+        }
+      }
+      fm4::menu::Misure m;
+      m.gradi_cpu = leggi(c_cpu, cpu);
+      m.gradi_gpu = leggi(c_gpu, gpu);
+      if (m.gradi_cpu < 0.0f) {
+        m.gradi_cpu = m.gradi_gpu >= 0.0f ? m.gradi_gpu : leggi(c_chip, chip);
+        m.gradi_gpu = -1.0f;
+      }
+      // The console tells the idle time only of the core that asks: this thread visits them one by one.
+      for (int core = 0; core < 8; ++core) {
+        if (!(permessi >> core & 1) || R_FAILED(svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, u64(1) << core))) continue;
+        u64 ora_fermo = 0;
+        if (R_FAILED(svcGetInfo(&ora_fermo, InfoType_IdleTickCount, INVALID_HANDLE, UINT64_MAX))) continue;
+        const u64 ora = armGetSystemTick();
+        if (quando[size_t(core)] && ora > quando[size_t(core)] && ora_fermo >= fermo[size_t(core)]) {
+          const double libero = double(ora_fermo - fermo[size_t(core)]) / double(ora - quando[size_t(core)]);
+          m.core[size_t(core)] = int(std::clamp(100.0 - 100.0 * libero, 0.0, 100.0) + 0.5);
+        }
+        fermo[size_t(core)] = ora_fermo;
+        quando[size_t(core)] = ora;
+      }
+      svcSetThreadCoreMask(CUR_THREAD_HANDLE, preferito, maschera);
+      if (!detto && m.core != fm4::menu::Misure{}.core) {
+        detto = true;
+        REXLOG_INFO("SENSORS: cpu {:.1f} gpu {:.1f} degrees (sessions {} {} {}), cores {} {} {} {} {} {} {} {}, allowed 0x{:X}", m.gradi_cpu, m.gradi_gpu,
+                    c_cpu, c_gpu, c_chip, m.core[0], m.core[1], m.core[2], m.core[3], m.core[4], m.core[5], m.core[6], m.core[7], permessi);
+      }
+      fm4::menu::Aggiorna(m);
+      for (int i = 0; i < 10 && !stop.stop_requested(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (c_cpu) tsSessionClose(&cpu);
+    if (c_gpu) tsSessionClose(&gpu);
+    if (c_chip) tsSessionClose(&chip);
+    if (provato) tsExit();
+  }
+
   void OnPostSetup() override {
     std::error_code errore_ricerca;
+    sensori_ = std::jthread([](std::stop_token stop) { Sensori(stop); });
+    if (auto* controller = static_cast<rex::input::InputSystem*>(runtime()->input_system())) {
+      controller->SetPadStateFilter([](uint32_t user, rex::input::X_INPUT_GAMEPAD& pad) {
+        if (user != 0) return;
+        if (fm4::menu::Comandi({pad.buttons, pad.thumb_lx, pad.thumb_ly}, armTicksToNs(armGetSystemTick()) / 1000000)) pad = {};
+      });
+    }
     if (std::filesystem::exists(rex::filesystem::GetExecutableFolder() / "test-auto.txt", errore_ricerca)) {
       g_ricerca_fm4 = std::jthread([](std::stop_token stop) {
         static constexpr const char* kNomi[10] = {"all on", "shader variants", "shader outputs", "position only",
@@ -1531,6 +2580,10 @@ class Fm4NxApp : public rex::ReXApp {
       REXLOG_INFO("STALL: on (stall-log.txt)");
       blocchi_ = std::jthread([this](std::stop_token stop) { Blocchi(stop); });
     }
+    fm4::menu::AllUscita([this](bool hbmenu) { Esci(hbmenu); });
+    // To the HOME Menu: the console ends the whole process. Back in hbmenu, 15 of the game's threads stay parked in their waits,
+    // and a second start of the game in that hbmenu gets stuck on the same addresses (see fm4::ritorno).
+    esci::Collega([this] { Esci(false); });
     rex::kernel::xboxkrnl::SetGuestFileOpenObserver([](std::string_view percorso) { FileAperto(percorso); });
     heartbeat_ = std::jthread([this](std::stop_token stop) {
       for (int seconds = 10; !stop.stop_requested(); seconds += 10) {
@@ -1563,7 +2616,7 @@ class Fm4NxApp : public rex::ReXApp {
     });
   }
 
-  void OnShutdown() override { watcher_ = {}; heartbeat_ = {}; misura_ = {}; blocchi_ = {}; }
+  void OnShutdown() override { watcher_ = {}; heartbeat_ = {}; misura_ = {}; blocchi_ = {}; sensori_ = {}; }
 
   void OnConfigurePaths(rex::PathConfig& paths) override {
     const auto folder = rex::filesystem::GetExecutableFolder();
@@ -1594,6 +2647,7 @@ class Fm4NxApp : public rex::ReXApp {
 
   // With stall-log.txt: when the game's main loop stops for more than 120 ms, logs which threads work and where they are.
   std::jthread blocchi_;
+  std::jthread sensori_;
   void Blocchi(std::stop_token stop) {
     struct Filo {
       rex::system::object_ref<rex::system::XThread> filo;
@@ -1878,6 +2932,359 @@ const bool g_registered = [] {
 
 }  // namespace
 MODS
+cat > "$app/switch2/ritorno_hbmenu.h" <<'RITORNO_H'
+// Back to the homebrew menu in the same process (kaiHEN's hbloader).
+#pragma once
+namespace fm4::ritorno {
+// First, before anything is stopped: after 15 seconds the console is asked to close the application anyway.
+void Guardia();
+// The threads of this program that are still alive, without the caller's and the guard's.
+int Vivi();
+// From the main thread. Pauses every other thread and returns to hbloader.
+[[noreturn]] void Torna();
+// Asks the console to close the application (to the HOME menu).
+[[noreturn]] void Chiudi();
+constexpr int kMassimo = 32;  // hbloader ends the process, with an error on the screen, if a program leaves more than this
+}  // namespace fm4::ritorno
+RITORNO_H
+cat > "$app/switch2/ritorno_hbmenu.cpp" <<'RITORNO_CPP'
+// Back to the homebrew menu in the same process. The game cannot stop all of its threads, and hbmenu crashes if they go on running over
+// its memory. ounce-hbloader (kaiHEN) can park what a program leaves behind, up to 32 threads, so here:
+//  - the threads still alive are paused (the memory of the Xbox 360 is a plain block of the heap here: nothing to unmap);
+//  - libounce closes its services and the window;
+//  - at the very last step the threads are made runnable again, at the lowest priority of this core, where none can run before
+//    hbloader parks them (it only parks threads that are not paused).
+// Adapted from Dusklight's platforms/switch/source/switch_startup.cpp, which adapts it from hl2_nx, source/nx2_platform.c:
+//   MIT License, Copyright (C) 2021 Andy Nguyen, fgsfds. https://github.com/NaGaa95/hl2_nx/blob/master/LICENSE
+//   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files
+//   (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge,
+//   publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do
+//   so, subject to the following conditions: the above copyright notice and this permission notice shall be included in all copies or
+//   substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+//   INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+//   SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT
+//   OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+// This file is compiled without link-time optimization: the linker replaces __nx_exit with the one below (-Wl,--wrap=__nx_exit).
+#include "ritorno_hbmenu.h"
+
+#include <switch.h>
+
+#include <deko3d.h>
+
+#include <cstdio>
+#include <cstring>
+
+extern "C" {
+// The one device, queue and swapchain of the renderer: remembered when they are created, to close them at the end.
+DkDevice __real_dkDeviceCreate(DkDeviceMaker const* m);
+DkQueue __real_dkQueueCreate(DkQueueMaker const* m);
+DkSwapchain __real_dkSwapchainCreate(DkSwapchainMaker const* m);
+DkDevice __wrap_dkDeviceCreate(DkDeviceMaker const* m);
+DkQueue __wrap_dkQueueCreate(DkQueueMaker const* m);
+DkSwapchain __wrap_dkSwapchainCreate(DkSwapchainMaker const* m);
+// Every block of memory lent to the GPU: until it is given back the next program of this process cannot use those pages.
+DkMemBlock __real_dkMemBlockCreate(DkMemBlockMaker const* m);
+void __real_dkMemBlockDestroy(DkMemBlock b);
+DkMemBlock __wrap_dkMemBlockCreate(DkMemBlockMaker const* m);
+void __wrap_dkMemBlockDestroy(DkMemBlock b);
+int __real_atexit(void (*f)(void));
+int __wrap_atexit(void (*f)(void));
+extern u32 __nx_applet_exit_mode;
+NX_NORETURN void __libnx_exit(int rc);
+NX_NORETURN void __real___nx_exit(Result rc, LoaderReturnFn ritorno);
+NX_NORETURN void __wrap___nx_exit(Result rc, LoaderReturnFn ritorno);
+}
+
+namespace {
+struct VariabiliThread {  // libounce source/internal.h, ThreadVars: the last 0x20 bytes of the thread's 0x200
+  u32 magic;
+  Handle handle;
+  void* thread;
+  void* reent;
+  void* tls;
+};
+static_assert(sizeof(VariabiliThread) == 0x20);
+constexpr u32 kMagic = 0x21545624;  // "!TV$"
+DkDevice g_dispositivi[4];
+DkQueue g_code[8];
+DkSwapchain g_catena = nullptr;
+int g_n_dispositivi = 0, g_n_code = 0;
+constexpr int kBlocchi = 8192;
+DkMemBlock g_blocchi[kBlocchi];
+int g_n_blocchi = 0, g_blocchi_persi = 0;
+Mutex g_serratura;
+bool g_nasce = false;                 // a device is being created
+void (*g_libera_gpu)(void) = nullptr;  // what drako3d asks to run at the end of the program: it gives the GPU back
+Handle g_fermi[256];
+int g_quanti = 0;
+bool g_torna = false, g_guardia_accesa = false;
+Thread g_guardia;
+UEvent g_finito;
+FsFileSystem* g_sd = nullptr;
+s64 g_scritti = 0;
+constexpr const char* kDiario = "/switch/fm4-nx/fm4nx/exit.txt";
+
+// Straight to the file system: a paused thread may hold the locks of the log and of the C library.
+void Scrivi(const char* riga) {
+  if (!g_sd) return;
+  FsFile f;
+  if (R_FAILED(fsFsOpenFile(g_sd, kDiario, FsOpenMode_Write | FsOpenMode_Append, &f))) return;
+  const size_t n = std::strlen(riga);
+  if (R_SUCCEEDED(fsFileWrite(&f, g_scritti, riga, n, FsWriteOption_Flush))) g_scritti += s64(n);
+  fsFileClose(&f);
+}
+
+// What is not plain memory in the heap, just before leaving: hbmenu is loaded in that same heap.
+void Controlla() {
+  u64 inizio = 0, fine = 0;
+  if (envHasHeapOverride()) {
+    inizio = reinterpret_cast<u64>(envGetHeapOverrideAddr());
+    fine = inizio + envGetHeapOverrideSize();
+  } else {
+    u64 quanto = 0;
+    svcGetInfo(&inizio, InfoType_HeapRegionAddress, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&quanto, InfoType_HeapRegionSize, CUR_PROCESS_HANDLE, 0);
+    fine = inizio + quanto;
+  }
+  int strani = 0;
+  u64 byte = 0;
+  char riga[160];
+  for (u64 a = inizio; a < fine;) {
+    MemoryInfo info{};
+    u32 pagina = 0;
+    if (R_FAILED(svcQueryMemory(&info, &pagina, a)) || info.addr + info.size <= a) break;
+    if (info.type == MemType_Unmapped) break;
+    if ((info.type & 0xFF) != MemType_Heap || info.attr || info.perm != Perm_Rw) {
+      byte += info.size;
+      if (++strani <= 20) {
+        std::snprintf(riga, sizeof(riga), "  +0x%llx size 0x%llx type 0x%x attributes 0x%x permission %u ipc %u device %u\n",
+                      static_cast<unsigned long long>(info.addr - inizio), static_cast<unsigned long long>(info.size), info.type, info.attr,
+                      info.perm, info.ipc_refcount, info.device_refcount);
+        Scrivi(riga);
+      }
+    }
+    a = info.addr + info.size;
+  }
+  std::snprintf(riga, sizeof(riga), "heap: %d blocks not plain, %llu KiB\n", strani, static_cast<unsigned long long>(byte >> 10));
+  Scrivi(riga);
+}
+
+// What each paused thread was doing: the call it waits in (svc number) and its first registers, where a wait's address is.
+// The image is where this file's code is; the heap is what the program received.
+void Racconta() {
+  MemoryInfo codice{};
+  u32 pagina = 0;
+  svcQueryMemory(&codice, &pagina, reinterpret_cast<u64>(&Racconta));
+  u64 heap = 0, quanto = 0;
+  if (envHasHeapOverride()) {
+    heap = reinterpret_cast<u64>(envGetHeapOverrideAddr());
+    quanto = envGetHeapOverrideSize();
+  } else {
+    svcGetInfo(&heap, InfoType_HeapRegionAddress, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&quanto, InfoType_HeapRegionSize, CUR_PROCESS_HANDLE, 0);
+  }
+  char riga[256];
+  std::snprintf(riga, sizeof(riga), "image 0x%llx, heap 0x%llx size 0x%llx\n",
+                static_cast<unsigned long long>(codice.addr), static_cast<unsigned long long>(heap), static_cast<unsigned long long>(quanto));
+  Scrivi(riga);
+  const auto dove = [&](u64 a) -> const char* {
+    if (a >= codice.addr && a < codice.addr + codice.size) return "image";
+    if (a >= heap && a < heap + quanto) return "heap";
+    return "-";
+  };
+  for (int i = 0; i < g_quanti; ++i) {
+    ThreadContext ctx{};
+    u64 id = 0;
+    svcGetThreadId(&id, g_fermi[i]);
+    if (R_FAILED(svcGetThreadContext3(&ctx, g_fermi[i]))) {
+      std::snprintf(riga, sizeof(riga), "thread %llu: no context\n", static_cast<unsigned long long>(id));
+      Scrivi(riga);
+      continue;
+    }
+    const u64 pc = ctx.pc.x;
+    int chiamata = -1;
+    MemoryInfo info{};
+    if (pc >= 4 && R_SUCCEEDED(svcQueryMemory(&info, &pagina, pc - 4)) && (info.perm & Perm_R)) {
+      u32 istruzione = 0;
+      std::memcpy(&istruzione, reinterpret_cast<const void*>(pc - 4), 4);
+      if ((istruzione & 0xFFE0001Fu) == 0xD4000001u) chiamata = int((istruzione >> 5) & 0xFFFF);
+    }
+    std::snprintf(riga, sizeof(riga),
+                  "thread %llu: svc 0x%x pc %s+0x%llx lr %s+0x%llx x0 0x%llx (%s) x1 0x%llx (%s) x2 0x%llx x3 0x%llx\n",
+                  static_cast<unsigned long long>(id), chiamata, dove(pc), static_cast<unsigned long long>(pc - codice.addr), dove(ctx.lr),
+                  static_cast<unsigned long long>(ctx.lr - codice.addr), static_cast<unsigned long long>(ctx.cpu_gprs[0].x),
+                  dove(ctx.cpu_gprs[0].x), static_cast<unsigned long long>(ctx.cpu_gprs[1].x), dove(ctx.cpu_gprs[1].x),
+                  static_cast<unsigned long long>(ctx.cpu_gprs[2].x), static_cast<unsigned long long>(ctx.cpu_gprs[3].x));
+    Scrivi(riga);
+  }
+}
+
+template <typename Cosa>
+void OgniThread(Cosa cosa) {
+  const u64 mio = reinterpret_cast<u64>(armGetTls()) & ~u64(0x1FF);
+  for (u64 a = 0;;) {
+    MemoryInfo info{};
+    u32 pagina = 0;
+    if (R_FAILED(svcQueryMemory(&info, &pagina, a))) break;
+    if (info.type == MemType_ThreadLocal && (info.perm & Perm_R)) {
+      for (u64 posto = info.addr; posto + 0x200 <= info.addr + info.size; posto += 0x200) {
+        VariabiliThread v;
+        std::memcpy(&v, reinterpret_cast<const void*>(posto + 0x200 - sizeof(v)), sizeof(v));
+        u64 id = 0;
+        s32 indice = -1;
+        if (posto == mio || v.magic != kMagic || v.handle == INVALID_HANDLE || v.handle == envGetMainThreadHandle() ||
+            (g_guardia_accesa && v.handle == g_guardia.handle) || R_FAILED(svcGetThreadId(&id, v.handle)) ||
+            R_SUCCEEDED(svcWaitSynchronization(&indice, &v.handle, 1, 0))) {
+          continue;  // ours, the guard's, not a thread of this library, or already ended
+        }
+        cosa(v.handle);
+      }
+    }
+    const u64 dopo = info.addr + info.size;
+    if (dopo <= a) break;
+    a = dopo;
+  }
+}
+
+void Sorveglia(void*) {
+  if (R_FAILED(waitSingle(waiterForUEvent(&g_finito), 15'000'000'000ull))) fm4::ritorno::Chiudi();
+}
+}  // namespace
+
+namespace fm4::ritorno {
+void Chiudi() {
+  Service* const io = appletGetServiceSession_SelfController();
+  if (io && serviceIsActive(io) && R_SUCCEEDED(serviceDispatch(io, 0))) svcSleepThread(15'000'000'000);  // ISelfController::Exit
+  svcExitProcess();
+  __builtin_unreachable();
+}
+
+void Guardia() {
+  g_sd = fsdevGetDeviceFileSystem("sdmc");
+  if (g_sd) {
+    fsFsDeleteFile(g_sd, kDiario);
+    fsFsCreateFile(g_sd, kDiario, 0, 0);
+  }
+  ueventCreate(&g_finito, false);
+  if (R_SUCCEEDED(threadCreate(&g_guardia, Sorveglia, nullptr, nullptr, 0x4000, 0x2B, -2))) {
+    g_guardia_accesa = R_SUCCEEDED(threadStart(&g_guardia));
+  }
+  Scrivi(g_guardia_accesa ? "guard on\n" : "no guard\n");
+}
+
+int Vivi() {
+  int n = 0;
+  OgniThread([&](Handle) { ++n; });
+  char riga[64];
+  std::snprintf(riga, sizeof(riga), "threads still alive: %d\n", n);
+  Scrivi(riga);
+  return n;
+}
+
+void Torna() {
+  if (threadGetCurHandle() != envGetMainThreadHandle()) Chiudi();
+  OgniThread([](Handle h) {
+    if (R_SUCCEEDED(svcSetThreadActivity(h, ThreadActivity_Paused)) && g_quanti < 256) g_fermi[g_quanti++] = h;
+  });
+  char riga[64];
+  std::snprintf(riga, sizeof(riga), "paused: %d\n", g_quanti);
+  Scrivi(riga);
+  Racconta();
+  svcSleepThread(100'000'000);  // the GPU finishes what it was given
+  // The console gives the GPU to a process once, and the window's layer holds it: hbmenu, that runs in this same process, found it
+  // taken and its screen stayed black. So the swapchain, the queues and the devices are closed, then the layer is released.
+  if (g_catena) dkSwapchainDestroy(g_catena);
+  Scrivi("swapchain closed\n");
+  for (int i = 0; i < g_n_code; ++i) {
+    if (!dkQueueIsInErrorState(g_code[i])) dkQueueWaitIdle(g_code[i]);
+    dkQueueDestroy(g_code[i]);
+  }
+  Scrivi("queue closed\n");
+  mutexTryLock(&g_serratura);  // the other threads are paused: one of them may hold it for ever
+  const int blocchi = g_n_blocchi;
+  while (g_n_blocchi > 0) __real_dkMemBlockDestroy(g_blocchi[--g_n_blocchi]);
+  std::snprintf(riga, sizeof(riga), "GPU memory given back: %d blocks, %d not known\n", blocchi, g_blocchi_persi);
+  Scrivi(riga);
+  for (int i = 0; i < g_n_dispositivi; ++i) dkDeviceDestroy(g_dispositivi[i]);
+  Scrivi(g_libera_gpu ? "device closed\n" : "device closed, no way to give the GPU back\n");
+  if (g_libera_gpu) g_libera_gpu();
+  Scrivi("GPU given back\n");
+  const Result strato = nwindowReleaseVi2Layer(nwindowGetDefault());
+  std::snprintf(riga, sizeof(riga), "window released: 0x%x\n", strato);
+  Scrivi(riga);
+  Controlla();
+  Scrivi("closing the services\n");
+  g_sd = nullptr;
+  g_torna = true;
+  __nx_applet_exit_mode = 0;  // to hbloader, not to the HOME menu
+  __libnx_exit(0);
+}
+}  // namespace fm4::ritorno
+
+DkDevice __wrap_dkDeviceCreate(DkDeviceMaker const* m) {
+  g_nasce = true;
+  const DkDevice d = __real_dkDeviceCreate(m);
+  g_nasce = false;
+  if (d && g_n_dispositivi < 4) g_dispositivi[g_n_dispositivi++] = d;
+  return d;
+}
+int __wrap_atexit(void (*f)(void)) {
+  if (g_nasce) g_libera_gpu = f;
+  return __real_atexit(f);
+}
+DkMemBlock __wrap_dkMemBlockCreate(DkMemBlockMaker const* m) {
+  const DkMemBlock b = __real_dkMemBlockCreate(m);
+  if (b) {
+    mutexLock(&g_serratura);
+    if (g_n_blocchi < kBlocchi) {
+      g_blocchi[g_n_blocchi++] = b;
+    } else {
+      ++g_blocchi_persi;
+    }
+    mutexUnlock(&g_serratura);
+  }
+  return b;
+}
+void __wrap_dkMemBlockDestroy(DkMemBlock b) {
+  mutexLock(&g_serratura);
+  for (int i = g_n_blocchi; i-- > 0;) {
+    if (g_blocchi[i] == b) {
+      g_blocchi[i] = g_blocchi[--g_n_blocchi];
+      break;
+    }
+  }
+  mutexUnlock(&g_serratura);
+  __real_dkMemBlockDestroy(b);
+}
+DkQueue __wrap_dkQueueCreate(DkQueueMaker const* m) {
+  const DkQueue q = __real_dkQueueCreate(m);
+  if (q && g_n_code < 8) g_code[g_n_code++] = q;
+  return q;
+}
+DkSwapchain __wrap_dkSwapchainCreate(DkSwapchainMaker const* m) { return g_catena = __real_dkSwapchainCreate(m); }
+
+void __wrap___nx_exit(Result rc, LoaderReturnFn ritorno) {
+  if (g_torna) {
+    if (g_guardia_accesa) {
+      ueventSignal(&g_finito);
+      threadWaitForExit(&g_guardia);
+      threadClose(&g_guardia);
+    }
+    u64 maschera = 0;
+    svcGetInfo(&maschera, InfoType_PriorityMask, CUR_PROCESS_HANDLE, 0);
+    const s32 ultima = maschera ? 63 - __builtin_clzll(maschera) : 0x3B;
+    const s32 core = s32(svcGetCurrentProcessorNumber());
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 1u << core);
+    for (int i = 0; i < g_quanti; ++i) {
+      if (R_SUCCEEDED(svcSetThreadPriority(g_fermi[i], ultima)) && R_SUCCEEDED(svcSetThreadCoreMask(g_fermi[i], core, 1u << core))) {
+        svcSetThreadActivity(g_fermi[i], ThreadActivity_Runnable);
+      }
+    }
+  }
+  __real___nx_exit(rc, ritorno);
+}
+RITORNO_CPP
+
 cat > "$app/switch2/hook_vuoti.py" <<'PY'
 #!/usr/bin/env python3
 """Writes empty versions of the hooks that the translated code calls and that do not exist here. An empty hook returns
@@ -1894,7 +3301,8 @@ for path in sorted(pathlib.Path(sys.argv[1], 'default').glob('*.cpp')):
 if not found.pop('Fm4SplashIntroOption', None):  # written in main.cpp
     print('WARNING: the translated code does not call Fm4SplashIntroOption')
 for mio in ('Fm4ThumbnailRenderStart', 'Fm4ThumbnailSettle', 'Fm4ThumbnailRenderDone', 'Fm4MainLoopStep',
-            'Fm4PresentInterval', 'Fm4ShowroomCameraStep', 'Fm4UiSceneStep'):  # written in main.cpp
+            'Fm4PresentInterval', 'Fm4ShowroomCameraStep', 'Fm4UiSceneStep', 'Fm4MainMenuMarketplaceItem',
+            'Fm4GraphicsOptionText', 'Fm4MainMenuFrame', 'Fm4ScreenAnswer', 'Fm4GuestFenceWait'):  # written in main.cpp
     print(mio, 'linked' if found.pop(mio, None) else 'WARNING: not called')
 out = ['#include "fm4_static_recomp_init.h"', '']
 for name, (kind, args) in sorted(found.items()):
@@ -2146,4 +3554,4 @@ cp "$nro" "$pacco/"
 for f in deko3d_glsl.bin fh1_shaders.nfsspv; do
   [ -f "$pacco/$f" ] || echo "WARNING: missing $pacco/$f (run: ./build.sh shaders)"
 done
-if grep -q "FM4 version 50" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi
+if grep -q "FM4 version 68" "$pacco/fm4nx.nro"; then echo "DONE: $pacco/fm4nx.nro"; else echo "ERROR: unexpected file version"; exit 1; fi

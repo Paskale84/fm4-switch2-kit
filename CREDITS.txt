@@ -56,6 +56,12 @@ The work those ports are based on (from their own credits)
   ouncebrew             drako3d and libounce (Switch 2)
   switchbrew            libnx
 
+Other parts in the program
+  Poppins               the letters of the FPS counter and of the PERFORMANCE menu
+                        (Poppins Medium, 95 characters), Copyright 2020 The Poppins
+                        Project Authors, SIL Open Font License 1.1 (LICENSE-FONT)
+  stb_truetype          Sean Barrett, reads those letters (public domain / MIT)
+
 Help with this port
   Claude       AI assistant by Anthropic: helped paskale write the scripts and
                patches and find the bugs. Testing on the console: paskale.

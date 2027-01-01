@@ -19,7 +19,13 @@ the Alps track, twelve cars:
 | Docked (version 46) | 1920x1080, going down by itself if the GPU cannot keep up | 53-58 fps at the crowded start, then mostly 60, with dips to about 52 |
 | Handheld (version 50) | 1280x720 | about 44 fps at the crowded start, then 58-60 |
 
-Version 50 fixes the crackling sound and the frozen picture while a track loads.
+Version 50 fixes the crackling sound and the frozen picture while a track loads. New in version 68:
+
+- an in-game menu with an FPS counter (L + R + Minus), see [In-game menu](#in-game-menu);
+- **EXIT GAME** in the main menu, in place of MARKETPLACE: it asks, then closes the game and goes back to the HOME Menu;
+- the sun's glow on the cars is limited as on the Xbox 360 (it was a large white spot);
+- the asphalt no longer flickers between smooth and grainy, and it has no more sharp bands where it turns blurred far away;
+- the GPU memory is given back when the game closes.
 
 Menus run at about 60. The showroom and photo mode run at up to 60 instead of the console's 30.
 
@@ -158,6 +164,25 @@ missing until this is done:
 
 Copy the content of `out/disc2-for-SD` into `switch/fm4-nx/fm4nx/` on the SD card.
 
+## In-game menu
+
+Press **L + R + Minus** during the game. The game does not stop: pause it first.
+
+| Item | Choices |
+| --- | --- |
+| FPS COUNTER | off, on, detailed (also GPU, temperatures and the load of each core) |
+| FSR, LOWEST RESOLUTION | off, 85 %, 75 %, 65 %, 50 %: the 3D resolution goes down only when the GPU is late |
+| ANTI-ALIASING | off, FXAA, SMAA |
+| FRAME RATE LIMIT | 30 (less battery) or 60 |
+| RESET | back to the option files below |
+| EXIT TO | hbmenu or HOME Menu (A twice; anything not saved is lost) |
+
+B closes the menu and saves the choices in `menu-choices.txt` next to `fm4nx.nro`. They win over the option files.
+
+After **EXIT TO hbmenu** you can start other homebrew, but not this game again: some of its threads stay parked inside
+hbmenu and the second start gets stuck. Close hbmenu from the HOME Menu and open it again first. EXIT GAME in the main
+menu always goes to the HOME Menu, so it has no such problem.
+
 ## Options
 
 Empty text files next to `fm4nx.nro`:
@@ -175,6 +200,8 @@ Empty text files next to `fm4nx.nro`:
 | `no-shadow.txt` | hides the shadow under the car |
 | `stall-log.txt` | writes to the log what the game is doing whenever it stops for more than 0.12 seconds |
 | `safe-mode.txt` | turns off the renderer's shortcuts (slower, only to look into graphics problems) |
+| `no-glow-limit.txt` | does not limit the sun's glow on the cars (as in versions up to 58) |
+| `no-wait-sleep.txt` | the GPU waits poll instead of sleeping (as in earlier versions) |
 
 `my-icon.jpg` or `my-icon.png` next to `build.sh` becomes the program's icon.
 
@@ -182,4 +209,5 @@ Empty text files next to `fm4nx.nro`:
 
 The renderer parts come from FH1-nx and fh1-nx2: GNU GPL v3 ([LICENSE](LICENSE)) with the additional terms in
 [NOTICE-FH1-nx.md](NOTICE-FH1-nx.md). The SDK patch keeps the SDK's license ([LICENSE-SDK](LICENSE-SDK)); vendored code in
-it keeps its own. No warranty. Not affiliated with Microsoft, Turn 10 Studios or Nintendo.
+it keeps its own. The letters of the in-game menu are Poppins, under the SIL Open Font License 1.1
+([LICENSE-FONT](LICENSE-FONT)). No warranty. Not affiliated with Microsoft, Turn 10 Studios or Nintendo.
