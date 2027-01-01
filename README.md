@@ -29,8 +29,34 @@ on Ubuntu). **`shaders` and `package` have not**: if a step fails, please report
 ## What you need
 
 - A Switch 2 that can run homebrew.
-- Windows 11 with WSL (Ubuntu), or Linux; about 50 GB free and 16 GB of memory.
-- Forza Motorsport 4, Disc 1 (and Disc 2, optional), extracted from your own discs.
+- A PC with **Linux**: Ubuntu, or Bazzite or another distribution with podman. About 60 GB free and 16 GB of memory.
+  Windows with WSL is no longer used or tested.
+- Forza Motorsport 4, Disc 1 (and Disc 2, optional), from your own discs, **already extracted into folders** (for example
+  with extract-xiso). Disc 1 is the folder that holds `default.xex` and `media/`. ISO images are not read directly.
+
+## Quick build (Ubuntu, Bazzite)
+
+One script installs everything and builds the game, inside an Ubuntu 26.04 container (distrobox + podman), so the tools
+of your own system are not changed. On Ubuntu it installs podman and distrobox first, and asks for your password.
+
+```bash
+git clone https://github.com/Paskale84/fm4-switch2-kit
+cd fm4-switch2-kit
+bash setup-linux.sh
+```
+
+- It looks for your extracted Disc 1 in your home folder and on the mounted drives. If it does not find it:
+  `FM4_GAME=/path/to/disc1 bash setup-linux.sh` (the folder that holds `default.xex`). No spaces in the path.
+- The work folder is `work/` next to the script (about 60 GB). Elsewhere: `FM4_BASE=/path bash setup-linux.sh`.
+- If it stops, run it again: it goes on from where it stopped. Its log is `work/setup.log`.
+- `bash setup-linux.sh fast` builds without the final optimization of the whole game: much quicker after the first time,
+  the game runs a little slower. Good for tests, not for measuring the speed.
+- It writes `config.sh` itself. If you wrote your own `config.sh`, it is kept.
+
+Which disc works: see [The game](#3-the-game). At the end the SD card folder is in `out/sdmc`: go on with
+[Install](#install). For the Disc 2 cars, see [Disc 2](#disc-2-optional-more-cars).
+
+## Build by hand (any Linux)
 
 ### 1. Tools
 
@@ -43,6 +69,7 @@ sudo apt install git cmake ninja-build clang gcc g++ make python3-venv python3-p
 Versions used on the PC where it was made: Ubuntu 26.04.1, clang 21.1.8, CMake 4.2.3, Python 3.14.4. Others are untested.
 
 - **devkitPro** in `/opt/devkitpro`, with `sudo dkp-pacman -S switch-dev switch-zlib switch-libzstd`
+  (or its official image, `docker.io/devkitpro/devkita64`, as `setup-linux.sh` does)
 - **libounce** (Switch 2 support), in `/opt/devkitpro/libounce`: https://github.com/ouncebrew/libounce
 - Python modules, in the work folder:
 
@@ -81,7 +108,7 @@ same file names but does not work here.
 The 1.0 PAL (`61D62D9F`) and 1.0 Asia (`633772A0`) discs run the same code but are untested here. The Rev 1 discs
 (`42C67824`, `33E7B39F`) do **not** work. Do not apply title updates.
 
-## Build
+### 4. Build
 
 ```bash
 cp config.example.sh config.sh     # then set FM4_GAME to your extracted Disc 1
@@ -100,7 +127,7 @@ chmod +x build.sh
 | `nro` | translates the code a second time with more optimizations, patches the renderer, compiles `fm4nx.nro` |
 | `package` | gathers the SD card folder in `out/sdmc` |
 
-If the compiler runs out of memory, set `FM4_JOBS=2` in `config.sh`.
+If the compiler runs out of memory, set `FM4_JOBS=2` in `config.sh`. `FM4_LTO=0` builds much quicker, with a slower game.
 
 ## Install
 
@@ -126,7 +153,7 @@ missing until this is done:
 ### Disc 2 (optional, more cars)
 
 ```bash
-./build.sh disc2 /path/to/disc2.iso
+./build.sh disc2 /path/to/your/extracted/disc2
 ```
 
 Copy the content of `out/disc2-for-SD` into `switch/fm4-nx/fm4nx/` on the SD card.

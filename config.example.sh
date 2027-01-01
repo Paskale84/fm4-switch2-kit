@@ -1,6 +1,7 @@
 # Copy this file to config.sh and set the paths. No spaces in the paths.
-FM4_GAME="/mnt/c/FM4"                 # your extracted Disc 1 (default.xex, media/, ...)
-#FM4_BASE="$HOME/fm4-switch2"         # work folder, about 50 GB; keep it on the Linux disk
+# Not needed with setup-linux.sh, which writes config.sh itself.
+FM4_GAME="$HOME/fm4-disc1"            # your extracted Disc 1 (default.xex, media/, ...)
+#FM4_BASE="$HOME/fm4-switch2"         # work folder, about 50 GB; on a disk formatted for Linux (ext4, btrfs)
 #DEVKITPRO="/opt/devkitpro"
 #DRAKO3D_INCLUDE="$FM4_BASE/drako3d/include"
 #DRAKO3D_LIBRARY="$FM4_BASE/drako3d/lib/libdrako3d.a"
