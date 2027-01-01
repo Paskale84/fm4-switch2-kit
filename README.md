@@ -23,8 +23,8 @@ Version 50 fixes the crackling sound and the frozen picture while a track loads.
 
 Menus run at about 60. The showroom and photo mode run at up to 60 instead of the console's 30.
 
-The steps `sdk`, `translate` and `nro` have been run from zero on two more PCs (Ubuntu 26.04 in a container, on Bazzite and
-on Ubuntu). **`shaders` and `package` have not**: if a step fails, please report its log.
+`setup-linux.sh` has been run from zero on Ubuntu: every step (`sdk`, `translate`, `shaders`, `nro`, `package`) worked, and
+the final compile took about 17 minutes. If a step fails on your PC, please report its log.
 
 ## What you need
 
